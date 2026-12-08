@@ -1,9 +1,9 @@
-<h1>
+<p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo/sternly-lockup-on-dark.svg">
     <img src="assets/logo/sternly-lockup.svg" alt="STErnly" height="64">
   </picture>
-</h1>
+</p>
 
 STErnly keeps the text that Claude Code writes in [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/) (STE), and keeps it short.
 
