@@ -3,12 +3,19 @@
 
     sternly lint FILE.md [MORE.md ...] [--brief] [--json] [--base OLD.md] [--terms F] [--glossary F]
     sternly check <pr-body|issue-body|comment|closing> FILE
+    sternly word WORD [MORE ...]
+    sternly init [--dry-run]
     sternly build-dictionary PDF [--out PATH] [--page N]
 
 lint               Check Markdown against ASD-STE100. In a git repo that has a .sternly.json, it uses
                    the term lists, the glossary, and the dictionary of that config when the command
                    line gives none of them.
 check              Tell if the hook lets `gh` send this text as a record of the repo.
+word               Tell if each word is approved, not approved (with the alternatives), claimed in
+                   the term list or the glossary, or not in the dictionary. Put a phrase in quotes.
+                   Exit code 0 when each word is approved or claimed, 1 when not.
+init               At the top level of a git repo: write .sternly.json and the term list
+                   docs/ste-terms.tsv with candidates for technical names. It writes over no file.
 build-dictionary   Make the dictionary from your PDF of ASD-STE100 Issue 9 (needs pymupdf).
 """
 import os
@@ -43,10 +50,12 @@ def main():
                 rest += ["--dictionary", str(rules.dictionary)]
     elif cmd == "check":
         script, rest = "guard.py", ["check"] + rest
+    elif cmd in ("word", "init"):
+        script = f"{cmd}.py"
     elif cmd == "build-dictionary":
         script = "build_dictionary.py"
     else:
-        sys.exit(f"sternly: no command `{cmd}`. Commands: lint, check, build-dictionary (sternly --help)")
+        sys.exit(f"sternly: no command `{cmd}`. Commands: lint, check, word, init, build-dictionary (sternly --help)")
     return subprocess.call([sys.executable, "-W", "ignore", str(LIB / script)] + rest)
 
 
