@@ -475,6 +475,45 @@ cli(["check", "comment", f"{F}/good.md"], NO_CFG, 1, ["not in a git repo that ha
 cli(["check", "ticket", f"{F}/good.md"], MAIN, 1, ["usage:"])
 cli(["nope"], MAIN, 1, ["no command"])
 
+# Titles, commit messages, and the plain git hooks. Each is off until the config turns it on.
+MSG = make_repo("msg", {"terms": ["docs/terms.tsv"], "commit-messages": True, "records": {"titles": True}, "files": ["docs/adr/*.md"]})
+TRAILER = "Co-Authored-By: A Name <a@example.invalid>"
+bash_cases([
+    ("message: -m with an error", 'git commit -m "The API now has it."', MSG, "deny", ["The commit message has an error", "“now” is not approved"]),
+    ("message: -m with no error", 'git commit -m "The API has a new endpoint."', MSG, "allow", None),
+    ("message: -am with an error", 'git commit -am "The API now has it."', MSG, "deny", "The commit message has an error"),
+    ("message: two -m, the second with an error", 'git commit -m "The API has it." -m "It is now new."', MSG, "deny", "“now” is not approved"),
+    ("message: a heredoc with a trailer", f"git commit -m \"$(cat <<'EOF'\nThe API has a new endpoint.\n\n{TRAILER}\nEOF\n)\"", MSG, "allow", None),
+    ("message: a heredoc with an error", f"git commit -m \"$(cat <<'EOF'\n{BAD}\n\n{TRAILER}\nEOF\n)\"", MSG, "deny", "The commit message has an error"),
+    ("message: -F with an error", f"git -C {MSG} commit -F {F}/bad.md", OUT, "deny", "The commit message has an error"),
+    ("message: a variable", 'git commit -m "$M"', MSG, "deny", ["cannot read the commit message", "git commit -F <absolute path>"]),
+    ("message: no message in the command", "git commit --amend --no-edit", MSG, "allow", None),
+    ("message: off in a repo that does not turn it on", 'git commit -m "The API now has it."', MAIN, "allow", None),
+    ("title: with an error", f'gh pr create --title "The API now has it" --body-file {F}/good.md', MSG, "deny", ["- Title: 1 error(s)", "“now” is not approved"]),
+    ("title: with no error", f'gh pr create --title "A new endpoint" --body-file {F}/good.md', MSG, "allow", None),
+    ("title: an edit of the title only", 'gh issue edit 5 --title "The API now has it"', MSG, "deny", "- Title: 1 error(s)"),
+    ("title: off in a repo that does not turn it on", f'gh pr create -R {R} --title "The API now has it" --body-file {F}/good.md', MAIN, "allow", None),
+])
+
+
+def by_hand(name, args, cwd, want_code, needles=()):
+    q = subprocess.run([sys.executable, str(ROOT / "sternly" / "guard.py")] + args, capture_output=True, text=True, cwd=cwd, env=ENV)
+    out = q.stdout + q.stderr
+    report(q.returncode == want_code and all(n in out for n in needles), f"git hook: {name}", f"(exit {q.returncode}, wanted {want_code}) {out[-400:]!r}")
+
+
+by_hand("install writes two hooks", ["install-git-hook"], MSG, 0, ["hooks/pre-commit", "hooks/commit-msg", "wrote"])
+by_hand("install a second time changes nothing", ["install-git-hook"], MSG, 0, ["has the STErnly line already"])
+by_hand("install in a repo with no config", ["install-git-hook"], NO_CFG, 1, ["not in a git repo that has a .sternly.json"])
+by_hand("pre-commit with no change", ["git-pre-commit"], MSG, 0)
+(pathlib.Path(MSG) / A12).write_text(CLEAN + "\nIt's good.\n")
+by_hand("pre-commit with an added error", ["git-pre-commit"], MSG, 1, [f"{A12} line 5", "contraction"])
+p = subprocess.run(["git", "-C", MSG] + GIT + ["commit", "-q", "-am", "The API has it."], capture_output=True, text=True, env=ENV)
+report(p.returncode != 0 and "contraction" in p.stderr, "git hook: git runs the pre-commit hook and stops", repr(p.stderr[-300:]))
+git(MSG, "checkout", "-q", "--", ".")
+by_hand("commit-msg with an error", ["git-commit-msg", f"{F}/bad.md"], MSG, 1, ["“now” is not approved"])
+by_hand("commit-msg with no error", ["git-commit-msg", f"{F}/good.md"], MSG, 0)
+
 shutil.rmtree(tmp, ignore_errors=True)
 print(f"\n{total} cases ({n_commands} of them `gh` commands), {failed} failed")
 sys.exit(1 if failed else 0)

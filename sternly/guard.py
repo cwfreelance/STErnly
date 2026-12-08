@@ -217,6 +217,9 @@ class Rules:
         if self.closing_lines is not None and type(self.closing_lines) is not int:
             raise ConfigError('"closing-comment-lines" must be a number')
         self.unlimited = tuple(as_list(rec.get("unlimited-title-prefixes"), "unlimited-title-prefixes"))
+        self.titles, self.commit_messages = rec.get("titles", False), cfg.get("commit-messages", False)
+        if not isinstance(self.titles, bool) or not isinstance(self.commit_messages, bool):
+            raise ConfigError('"titles" and "commit-messages" must be true or false')
         kinds = rec.get("kinds")
         self.kinds = KINDS if kinds is None else tuple(as_list(kinds, "kinds"))
         if any(k not in KINDS for k in self.kinds):
@@ -825,7 +828,7 @@ def record_of(args, env_repo, ctx, me):
             return kind, ctx.from_file(value, rest, me), live, repo, pr, title
     if sub == "create" and any(n in ("--fill", "-f", "--fill-first", "--fill-verbose", "--template", "-T") for n, _ in flags):
         raise Unreadable("the body comes from --fill or from a template")
-    return None
+    return (kind, "", live, repo, pr, title) if title and kind != "comment" else None     # only the title is examined
 
 
 def api_record(args, ctx, me):
@@ -944,6 +947,15 @@ def examine(cmd, cwd, depth=0, docs=None):
         unlimited = lambda: bool(rules.unlimited) and (
             title if title is not None else (gh_read(live, ".title") or "") if live else "").startswith(rules.unlimited)
         problems = check_record(rules, kind, body, old, unlimited)
+        if rules.titles and title and kind in ("pr-body", "issue-body"):
+            # The title is examined as a heading. A change to a title can keep the errors of the old title.
+            errors = ste_errors(rules, "# " + title)[0]
+            old_title = (gh_read(live, ".title") or "").strip() if live and errors else ""
+            if old_title:
+                errors = added(ste_items(errors), ste_items(ste_errors(rules, "# " + old_title)[0]))
+            if errors:
+                problems.append(f"- Title: {len(errors)} error(s) from the checker ({config_note(rules)}):")
+                problems += show_errors(errors)
         if problems:
             deny(f"sternly: gh did not send this {NAMES[kind]}.\n" + "\n".join(problems)
                  + "\nCorrect the text and send it again. Code blocks and block quotes are not examined.")
@@ -1122,18 +1134,20 @@ def post_edit(data):
 
 # ---------- the files of a commit ----------
 
-def commit_dirs(cmd, cwd):
-    """The directories in which this command line runs `git commit` (`git -C <dir> commit`, where
+def commits(cmd, cwd):
+    """(for each `git commit` of this command line: its directory, its arguments, its simple command;
+    a Context to read a message with). Arguments None: the hook cannot read the command line.
+    The directories in which this command line runs `git commit` (`git -C <dir> commit`, where
     <dir> may have a variable that assignments can resolve). The cwd when a directory is unknown."""
     if not re.search(r"\bgit\b[\s\S]*\bcommit\b", cmd):
-        return set()
-    text, _ = lift_heredocs(cmd)
+        return [], None
+    text, heredocs = lift_heredocs(cmd)
     try:
         flat = plain(text)
         scanned = scan(flat)
     except ValueError:
-        return {cwd}
-    variables, dirs = None, set()
+        return [(cwd, None, None)], None
+    variables, found = None, []
     for i, (seg, *_) in enumerate(scanned):
         ws, _ = words_of(seg)
         k = next((n for n, w in enumerate(ws) if not ASSIGNMENT.fullmatch(w)), None)
@@ -1160,8 +1174,38 @@ def commit_dirs(cmd, cwd):
             else:
                 break
         if n < len(ws) and ws[n] == "commit":
-            dirs.add(d or cwd)
-    return dirs
+            found.append((d or cwd, ws[n + 1:], seg))
+    if variables is None:
+        variables = assignments(scanned, flat)
+    return found, Context(cwd, heredocs, [x[0] for x in scanned], variables)
+
+
+TRAILER = re.compile(r"^[A-Za-z][A-Za-z-]*-[Bb]y:\s.*$", re.M)      # Co-Authored-By, Signed-off-by
+
+
+def commit_message(args, ctx, seg):
+    """The message that the arguments of `git commit` give (-m, --message, -F, --file), or None."""
+    parts, i = [], 0
+    while i < len(args) and args[i] != "--":
+        a, nxt = args[i], args[i + 1] if i + 1 < len(args) else None
+        if a == "--message" or re.fullmatch(r"-[A-Za-z]*m", a):
+            parts.append(ctx.literal(nxt))
+            i += 1
+        elif a.startswith("--message="):
+            parts.append(ctx.literal(a.split("=", 1)[1]))
+        elif a in ("-F", "--file"):
+            parts.append(ctx.from_file(nxt, args, seg))
+            i += 1
+        elif a.startswith("--file="):
+            parts.append(ctx.from_file(a.split("=", 1)[1], args, seg))
+        i += 1
+    return "\n\n".join(parts) if parts else None
+
+
+def message_problems(rules, text):
+    """The STE errors of a commit message, as lines of text. Trailer lines are not examined."""
+    errors, problem = ste_errors(rules, clean(TRAILER.sub("", text)))
+    return [f"  STE: {problem}. Stop and tell the user."] if problem else show_errors(errors)
 
 
 def commit_problems(d):
@@ -1209,11 +1253,73 @@ def commit_problems(d):
 
 
 def commit_check(cmd, cwd):
-    for d in sorted(commit_dirs(cmd, cwd)):
+    found, ctx = commits(cmd, cwd)
+    for d in sorted({d for d, _, _ in found}):
         problems = commit_problems(d)
         if problems:
             deny("sternly: git did not commit. A change adds an error that the file did not have at HEAD:\n" + "\n".join(problems)
                  + "\nCorrect the text, then commit again. A file may keep an error that it had at HEAD.")
+    for d, args, seg in found:
+        repo = repo_at(d)
+        try:
+            rules = rules_of(repo, repo.here) if repo and args is not None else None
+        except ConfigError:
+            continue
+        if not rules or not rules.commit_messages:
+            continue
+        try:
+            text = commit_message(args, ctx, seg)
+        except Unreadable as e:
+            deny(f"sternly: git did not commit: this hook cannot read the commit message ({e}). Write the message to a "
+                 "file with the Write tool, in a step before this one, then use `git commit -F <absolute path>`.")
+        lines = message_problems(rules, text) if text else []
+        if lines:
+            deny(f"sternly: git did not commit. The commit message has an error from the STE checker ({config_note(rules)}):\n"
+                 + "\n".join(lines) + "\nCorrect the message, then commit again.")
+
+
+# ---------- plain git hooks, for a commit that Claude Code does not make ----------
+
+def git_hook(name, args):
+    """git-pre-commit and git-commit-msg <file> are the work of the two git hooks: they print the
+    errors and give exit code 1. install-git-hook writes the two hook files of the repo."""
+    cwd = os.getcwd()
+    if name == "git-pre-commit":
+        problems = commit_problems(cwd)
+        if problems:
+            print("sternly: a change adds an error that the file did not have at HEAD:\n" + "\n".join(problems), file=sys.stderr)
+        return 1 if problems else 0
+    repo = repo_at(cwd)
+    try:
+        rules = rules_of(repo, repo.here) if repo else None
+    except ConfigError as e:
+        print(f"sternly: the config is not correct. {e}", file=sys.stderr)
+        return 1
+    if name == "git-commit-msg":
+        if not rules or not rules.commit_messages or not args:
+            return 0
+        text = pathlib.Path(args[0]).read_text(errors="replace")
+        lines = message_problems(rules, "\n".join(l for l in text.split("\n") if not l.startswith("#")))
+        if lines:
+            print("sternly: the commit message has an error from the STE checker:\n" + "\n".join(lines), file=sys.stderr)
+        return 1 if lines else 0
+    if not rules:
+        print(f"sternly: this directory is not in a git repo that has a {CONFIG}", file=sys.stderr)
+        return 1
+    hooks = pathlib.Path((git_out("-C", cwd, "rev-parse", "--path-format=absolute", "--git-path", "hooks") or "").strip())
+    me = HERE / "guard.py"
+    for hook, work in (("pre-commit", "git-pre-commit"), ("commit-msg", 'git-commit-msg "$1"')):
+        line, f = f'python3 "{me}" {work} || exit 1', hooks / hook
+        if not f.exists():
+            hooks.mkdir(parents=True, exist_ok=True)
+            f.write_text(f"#!/bin/sh\n# STErnly: the STE check, for a commit that Claude Code does not make.\n{line}\n")
+            f.chmod(0o755)
+            print(f"wrote {f}")
+        elif str(me) in f.read_text(errors="replace"):
+            print(f"{f} has the STErnly line already")
+        else:
+            print(f"{f} is there already and was not changed. Add this line to it:\n  {line}")
+    return 0
 
 
 USAGE = "usage: guard.py check <pr-body|issue-body|comment|closing> <file>"
@@ -1235,6 +1341,8 @@ def main():
         problems = check_record(rules, kind, body)
         print("\n".join(problems) if problems else f"OK: this {NAMES[kind]} can go ({words(clean(body))} words, 0 STE errors).")
         sys.exit(1 if problems else 0)
+    if len(sys.argv) > 1 and sys.argv[1] in ("git-pre-commit", "git-commit-msg", "install-git-hook"):
+        sys.exit(git_hook(sys.argv[1], sys.argv[2:]))
     data = json.load(sys.stdin)
     event, tool = data.get("hook_event_name"), data.get("tool_name")
     if event == "PreToolUse" and tool == "Bash":
