@@ -315,7 +315,20 @@ OFF = make_repo("off", {"records": False, "files": ["**/*.md"]})
 BAD_JSON = make_repo("badjson", "{")
 BAD_KEY = make_repo("badkey", {"records": {"limits": {"ticket": 400}}})
 NO_TERMS = make_repo("noterms", {"terms": "docs/none.tsv"})
+ALL_HOUSE = ["no-dated-notes", "no-issue-pointers", "open-list-last"]
+HOUSE = make_repo("house", {"terms": ["docs/terms.tsv"], "glossary": ["GLOSSARY.md"], "records": {"kinds": ["pr-body"]},
+                            "files": [{"paths": "docs/adr/*.md", "rules": ALL_HOUSE},
+                                      {"paths": ["docs/**/*.md"], "exclude": ["docs/archive/**"], "mode": "report"}]})
+OLDH = CLEAN + "\n**Change 2026-11-07.** Acme reads a Ledger each hour. Source: PR #18.\n"     # at HEAD: a label, a pointer
+OPEN = "\n## Open\n\n- Acme does not have a limit for a Ledger (issue #24).\n"
+(pathlib.Path(HOUSE) / A5).write_text(OLDH)
+git(HOUSE, "commit", "-q", "-am", "y")
+BAD_MODE = make_repo("badmode", {"files": [{"paths": "docs/*.md", "mode": "stop"}]})
+BAD_RULE = make_repo("badrule", {"files": [{"paths": "docs/*.md", "rules": ["no-fun"]}]})
 bash_cases([
+    ("kinds: a comment is not examined", f'gh pr comment 32 --body "{BAD}"', HOUSE, "allow", None),
+    ("kinds: a closing comment is a comment", f'gh issue close 31 --comment "{BAD}"', HOUSE, "allow", None),
+    ("kinds: a PR body is examined", f"gh pr create --title x --body-file {F}/bad.md", HOUSE, "deny", "STE"),
     ("no config: the hook does nothing", f'gh pr comment 32 --body "{BAD}"', NO_CFG, "allow", None),
     ("empty config: the STE check is on", f'gh pr comment 32 --body "{BAD}"', MIN, "deny", ["“now” is not approved", f"the hook read {MIN}/.sternly.json"]),
     ("empty config: no length limit", f"gh pr comment 32 --body-file {F}/spec600.md", MIN, "allow", None),
@@ -354,6 +367,30 @@ FILE_CASES = [
     ("** names a file in a subfolder", OFF, "docs/deep/notes.md", BAD + "\n", [f"1 error(s) from the checker {ADDS}"], []),
     ("config that is not JSON", BAD_JSON, A5, CLEAN, ["the config is not correct", "was not examined"], []),
 ]
+RULES_ADD, NO_RULES = "Rules: {} error(s) that this change adds", "adds no error of the rules of this file"
+FILE_CASES += [
+    ("house: a new date label", HOUSE, A5, OLDH + "\n**Change 2026-11-23.** Acme reads two Ledgers.\n",
+     [RULES_ADD.format(1), "A paragraph with a date label: **Change 2026-11-23.**.", "in its place", "had 2 such item(s) at HEAD"], []),
+    ("house: a label with the period after the bold text", HOUSE, A5, OLDH + "\n**Amended 2026-11-25**. Acme reads two Ledgers.\n",
+     ["A paragraph with a date label: **Amended 2026-11-25**."], []),
+    ("house: new pointers", HOUSE, A5, OLDH + "\nAcme reads a Ledger (PR #32). Refer to issue #99, and to https://github.com/example/house/pull/41.\n",
+     [RULES_ADD.format(3), "A pointer to an issue, a PR, or a comment: #32, #99, github.com/example/house/pull/41."], []),
+    ("house: an old label and an old pointer stay", HOUSE, A5, OLDH.replace("each hour", "each day"), [NO_RULES, "had 2 such item(s) at HEAD"], ["Correct each one:\n"]),
+    ("house: a pointer in a code span or a code block is not a pointer", HOUSE, A12, CLEAN + "\nThe color is `#123`.\n\n```\nPR #55\n```\n", [NO_RULES], ["#123", "#55"]),
+    ("house: a bold word that is not a label", HOUSE, A12, CLEAN + "\n**Change** is a word.\n", [NO_RULES], ["date label"]),
+    ("house: the Open list can give an issue number", HOUSE, A12, CLEAN + OPEN, [NO_RULES], ["A pointer"]),
+    ("house: a pointer above the Open list", HOUSE, A12, CLEAN.rstrip("\n") + " Refer to #24.\n" + OPEN, [RULES_ADD.format(1), "comment: #24."], ["Open list is not"]),
+    ("house: the Open list is not the last section", HOUSE, A12, CLEAN + OPEN + "\nAcme reads a Ledger each hour.\n", ["The Open list is not the last section: line 9"], []),
+    ("house: two Open lists", HOUSE, A12, CLEAN + OPEN + OPEN, [RULES_ADD.format(1), "The file has 2 Open lists (lines 5, 9)"], []),
+    ("house: a new file with a label and a pointer", HOUSE, A13, CLEAN + "\n**Change 2026-11-23.** Acme reads two Ledgers. Source: PR #32.\n",
+     [RULES_ADD.format(2)], ["at HEAD"]),
+    ("group: the house rules are for their group only", HOUSE, "docs/notes.md", "**Change 2026-11-23.** Acme reads a Ledger (PR #32).\n", [NONE], ["Rules:"]),
+    ("group: report mode does not name the commit", HOUSE, "docs/notes.md", BAD + "\n", [f"1 error(s) from the checker {ADDS}"], ["git commit"]),
+    ("group: block mode names the commit", HOUSE, A12, CLEAN + "\nIt's good.\n", ["`git commit` stops"], []),
+    ("group: exclude", HOUSE, "docs/archive/old.md", BAD + "\n", None, []),
+    ("group: a mode that is not known", BAD_MODE, "docs/x.md", BAD + "\n", ["the config is not correct", '"mode" must be "block" or "report"'], []),
+    ("group: a house rule that is not known", BAD_RULE, "docs/x.md", BAD + "\n", ["the config is not correct", "not correct: no-fun"], []),
+]
 for name, repo, rel, text, needles, absent in FILE_CASES:
     path = pathlib.Path(repo) / rel
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -390,8 +427,18 @@ COMMIT_CASES = [
     ("commit: records false, files are examined", OFF, {"README.md": BAD + "\n"}, [], "git commit -am x", OFF, "deny", ["README.md line 1"], []),
     ("commit: empty config names no file", MIN, {A5: OLD + "\nAcme now reads two Ledgers.\n"}, [], "git commit -am x", MIN, "allow", None, []),
 ]
+COMMIT_CASES += [
+    ("house commit: a new date label", HOUSE, {A5: OLDH + "\n**Change 2026-11-24.** Acme reads two Ledgers.\n"}, [], "git commit -am x", HOUSE, "deny",
+     [f"{A5} line 7: A paragraph with a date label: **Change 2026-11-24.**"], ["2026-11-07"]),
+    ("house commit: a new pointer", HOUSE, {A12: CLEAN + "Refer to #41.\n"}, [], "git commit -am x", HOUSE, "deny", [f"{A12} line 4", "comment: #41."], []),
+    ("house commit: an old label and an old pointer stay", HOUSE, {A5: OLDH.replace("each hour", "each day")}, [], "git commit -am x", HOUSE, "allow", None, []),
+    ("group commit: report mode does not stop the commit", HOUSE, {"docs/notes.md": BAD + "\n**Change 2026-11-24.** PR #7.\n"}, [], "git add -A && git commit -m x", HOUSE, "allow", None, []),
+    ("group commit: exclude", HOUSE, {"docs/archive/old.md": BAD + "\n"}, [], "git add -A && git commit -m x", HOUSE, "allow", None, []),
+    ("group commit: a config that is not correct stops the commit", BAD_MODE, {"docs/x.md": GOOD + "\n"}, [], "git add -A && git commit -m x", BAD_MODE, "deny", ["The config is not correct"], []),
+]
 for name, repo, files, staged, cmd, cwd, want, needle, absent in COMMIT_CASES:
     for rel, text in files.items():
+        (pathlib.Path(repo) / rel).parent.mkdir(parents=True, exist_ok=True)
         (pathlib.Path(repo) / rel).write_text(text)
     for rel in staged:
         git(repo, "add", rel)

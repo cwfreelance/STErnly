@@ -17,6 +17,10 @@ for three events:
   file that differs from HEAD (working tree, staged or not) and denies the commit when a change
   adds an error. A file may keep the errors that it had at HEAD.
 
+An item of `files` is a group: its paths, the paths that it does not include, its mode (block, or
+report: the hook tells the agent and does not stop the commit), and the house rules that it turns
+on (see HOUSE). A file gets the settings of the first group that has its path.
+
 The config that the hook reads is the one of a worktree of the repo (see term_root): the worktree
 that holds the body file, else the worktree of the PR's branch (--head, or the head branch that
 GitHub gives for the PR number), else the worktree of the shell, else the main worktree. A refusal
@@ -52,6 +56,9 @@ LINTER = HERE / "ste_lint.py"
 CONFIG = ".sternly.json"
 NAMES = {"pr-body": "PR body", "issue-body": "issue body", "comment": "comment", "closing": "closing comment"}
 MAX_SHOWN = 12
+KINDS = ("pr-body", "issue-body", "comment")
+MODES = ("block", "report")
+HOUSE = ("no-dated-notes", "no-issue-pointers", "open-list-last")
 
 
 # ---------- the repo and its config ----------
@@ -164,6 +171,31 @@ def as_list(value, name):
     return value
 
 
+class Group:
+    """One item of the `files` of the config: the paths, the paths that it does not include, the mode
+    (block: the hook stops a commit; report: the hook only tells the agent), and the house rules."""
+
+    def __init__(self, g):
+        g = {"paths": g} if isinstance(g, str) else g
+        if not isinstance(g, dict) or "paths" not in g:
+            raise ConfigError('an item of "files" must be a path, or an object with "paths"')
+        extra = sorted(set(g) - {"paths", "exclude", "mode", "rules"})
+        if extra:
+            raise ConfigError(f'an item of "files" has a key that is not known: {", ".join(extra)}')
+        self.paths = [glob_re(x) for x in as_list(g["paths"], "paths")]
+        self.exclude = [glob_re(x) for x in as_list(g.get("exclude"), "exclude")]
+        self.mode = g.get("mode", "block")
+        if self.mode not in MODES:
+            raise ConfigError('"mode" must be "block" or "report"')
+        self.house = as_list(g.get("rules"), "rules")
+        bad = [r for r in self.house if r not in HOUSE]
+        if bad:
+            raise ConfigError(f'"rules" can have {", ".join(HOUSE)} (not correct: {", ".join(bad)})')
+
+    def has(self, rel):
+        return any(x.fullmatch(rel) for x in self.paths) and not any(x.fullmatch(rel) for x in self.exclude)
+
+
 class Rules:
     """The config of a repo, as the worktree `root` has it."""
 
@@ -185,8 +217,15 @@ class Rules:
         if self.closing_lines is not None and type(self.closing_lines) is not int:
             raise ConfigError('"closing-comment-lines" must be a number')
         self.unlimited = tuple(as_list(rec.get("unlimited-title-prefixes"), "unlimited-title-prefixes"))
-        self.globs = as_list(cfg.get("files"), "files")
-        self._files = [glob_re(g) for g in self.globs]
+        kinds = rec.get("kinds")
+        self.kinds = KINDS if kinds is None else tuple(as_list(kinds, "kinds"))
+        if any(k not in KINDS for k in self.kinds):
+            raise ConfigError(f'"kinds" can have {", ".join(KINDS)}')
+        files = cfg.get("files")
+        files = [files] if isinstance(files, (str, dict)) else [] if files is None else files
+        if not isinstance(files, list):
+            raise ConfigError('"files" must be a list')
+        self.groups = [Group(g) for g in files]
         self.terms = [self.root / t for t in as_list(cfg.get("terms"), "terms")]
         self.glossary = [self.root / g for g in as_list(cfg.get("glossary"), "glossary")]
         d = cfg.get("dictionary")
@@ -194,8 +233,9 @@ class Rules:
             raise ConfigError('"dictionary" must be a path')
         self.dictionary = pathlib.Path(checkout) / pathlib.Path(d).expanduser() if d else DICT_PATH
 
-    def has_file(self, rel):
-        return any(g.fullmatch(rel) for g in self._files)
+    def group_of(self, rel):
+        """The first group of `files` that has this path, or None."""
+        return next((g for g in self.groups if g.has(rel)), None)
 
 
 def rules_of(repo, root=None):
@@ -899,7 +939,7 @@ def examine(cmd, cwd, depth=0, docs=None):
             rules = rules_of(repo, term_root(repo, ctx.cwd, ctx.body_path, branch))
         except ConfigError as e:
             deny(f"sternly: gh did not send this {NAMES[kind]}: the config is not correct. {e}. Stop and tell the user.")
-        if not rules or not rules.records:
+        if not rules or not rules.records or ("comment" if kind == "closing" else kind) not in rules.kinds:
             continue
         unlimited = lambda: bool(rules.unlimited) and (
             title if title is not None else (gh_read(live, ".title") or "") if live else "").startswith(rules.unlimited)
@@ -916,6 +956,99 @@ def pre_bash(data):
         examine(cmd, cwd)
     if "commit" in cmd:
         commit_check(cmd, cwd)
+
+
+# ---------- the house rules of a group of files ----------
+# A group of `files` can turn on these rules (HOUSE). They are for a document that gives only the
+# text that is applicable at this time, such as a decision record:
+#   no-dated-notes      no paragraph with a date label (**Change 2026-11-23.**, **Amended ...**)
+#   no-issue-pointers   no pointer to an issue, a PR, or a comment, but in an item of the Open list
+#   open-list-last      one Open list at most (heading `## Open`), and it is the last section
+
+# A label that starts a paragraph about a change: **Change 2026-11-23.**, **Amended ...**, and the like.
+# "Change", "Update", and "Revision" are a label only with a number (a date) in it.
+DATED_LABEL = re.compile(r"\*\*\s*(?:(?:Change|Update|Revision)\b[^*\n]*\d|(?:Changed|Amended|Amendment|Updated|Superseded|Revised)\b)[^*\n]*\*\*", re.I)
+# A pointer to an issue, a PR, or a comment: #12, issue #12, PR #12, a github.com URL of one.
+POINTER = re.compile(r"github\.com/[\w.-]+/[\w.-]+/(?:issues|pull|pulls|discussions)/(\d+)[^\s)>\]]*|(?<![\w&#/])#(\d+)\b")
+OPEN_HEADING = re.compile(r"\s{0,3}(?:#{1,6}\s+Open\s*#*|\*\*Open[.:]?\*\*[.:]?|Open:)\s*$")
+HEADING = re.compile(r"\s{0,3}#{1,6}\s")
+LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s+\S")
+
+
+HOUSE_OF = {"label": "no-dated-notes", "pointer": "no-issue-pointers", "open-lists": "open-list-last",
+            "open-not-last": "open-list-last"}
+HOUSE_TEXT = {
+    "label": "A paragraph with a date label: {}. The file gives only the text that is applicable at this time: change "
+             "the text in its place, with no date and no line about the change. Git keeps the previous text.",
+    "pointer": "A pointer to an issue, a PR, or a comment: {}. If the fact is necessary, write the fact in the file; if "
+               "not, remove the pointer. Only an item of the Open list can give the number of its open issue.",
+    "open-lists": "The file has {}. It can have one: its last section, with the heading `## Open`.",
+    "open-not-last": "The Open list is not the last section: {} is after it and is not one of its items. Text that is "
+                     "not an open item goes above the list.",
+}
+
+
+def plain_lines(text):
+    """The lines of a file with each code block made empty and each code span removed (the line
+    numbers stay), so that `#fff` or an example in a code span is not taken as a pointer."""
+    out, fence = [], None
+    for line in text.replace("\r\n", "\n").split("\n"):
+        m = re.match(r"\s*(`{3,}|~{3,})", line)
+        if fence:
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence):
+                fence = None
+            out.append("")
+        elif m:
+            fence = m.group(1)
+            out.append("")
+        else:
+            out.append(re.sub(r"`[^`\n]*`", "", line))
+    return out
+
+
+def house_problems(text):
+    """What the house rules do not permit in a file, as (key, source line, (text to show, line number or 0)). The key starts
+    with the type of the problem; with the source line it says which problems are "the same" when the
+    changed file is compared with the file at HEAD (see added)."""
+    lines, found = plain_lines(text), []
+    for n, line in enumerate(lines):
+        for m in DATED_LABEL.finditer(line):
+            label = re.sub(r"\s+", " ", m.group(0))
+            found.append((("label", label), line.strip(), (label, n + 1)))
+    starts = [n for n, line in enumerate(lines) if OPEN_HEADING.match(line)]
+    if len(starts) > 1:
+        found.append((("open-lists",), "", (f"{len(starts)} Open lists (lines {', '.join(str(n + 1) for n in starts)})", starts[1] + 1)))
+    in_open = set()     # the lines of the items of an Open list, where an item may name its open issue
+    for i, start in enumerate(starts):
+        item, bad = False, None
+        for n in range(start + 1, starts[i + 1] if i + 1 < len(starts) else len(lines)):
+            line = lines[n]
+            if LIST_ITEM.match(line) and not HEADING.match(line):
+                item = True
+                in_open.add(n)
+            elif line.strip() and item and line[:1] in " \t":    # a continued line of an item
+                in_open.add(n)
+            elif line.strip():
+                bad = bad if bad is not None else n
+                item = False
+        if bad is not None and i == len(starts) - 1:
+            found.append((("open-not-last",), lines[bad].strip(), (f"line {bad + 1}", bad + 1)))
+    for n, line in enumerate(lines):
+        if n in in_open:
+            continue
+        for m in POINTER.finditer(line):
+            found.append((("pointer", m.group(1) or m.group(2)), line.strip(), (m.group(0).rstrip(".,;:")[:90], n + 1)))
+    return found
+
+
+def house_added(text, before, enabled):
+    """(the house-rule problems that text adds to before, as (kind, text to show, line number), the
+    number that it keeps). Only the rules in `enabled` are examined."""
+    def items(t):
+        return [(k, src, (k[0],) + v) for k, src, v in house_problems(t) if HOUSE_OF[k[0]] in enabled]
+    new = items(text)
+    out = added(new, [(k, src, None) for k, src, _ in items(before or "")])
+    return out, len(new) - len(out)
 
 
 # ---------- a file of the config after an Edit or a Write ----------
@@ -948,7 +1081,8 @@ def post_edit(data):
         rules = rules_of(repo, root)
     except ConfigError as e:
         return note(f"sternly: the config is not correct, so {rel} was not examined. {e}. Tell the user.")
-    if not rules or not rules.has_file(rel):
+    group = rules.group_of(rel) if rules else None
+    if not group:
         return
     text = f.read_text(errors="replace")
     before = git_out("-C", str(root), "show", f"HEAD:{rel}")      # None: a new file
@@ -958,8 +1092,9 @@ def post_edit(data):
     if problem:
         lines = [f"STE: {problem}. Tell the user."]
     elif errors:
-        lines = [f"STE: {len(errors)} error(s) from the checker that this change adds. Correct each one: `git commit` "
-                 f"stops while the file has them ({config_note(rules)})."]
+        lines = [f"STE: {len(errors)} error(s) from the checker that this change adds. Correct each one"
+                 + (": `git commit` stops while the file has them" if group.mode == "block" else "")
+                 + f" ({config_note(rules)})."]
         lines += [f"  line {e['line']}, in “{e['src'][:70]}{'…' if len(e['src']) > 70 else ''}”: {e['msg'][:230]}"
                   for e in errors[:MAX_SHOWN]]
         if len(errors) > MAX_SHOWN:
@@ -968,6 +1103,19 @@ def post_edit(data):
         lines = ["STE: this change adds no error from the checker."]
     if kept:
         lines.append(f"The file had {kept} error(s) at HEAD. This change did not add them.")
+    if group.house:
+        new, house_kept = house_added(text, before, group.house)
+        by_kind = collections.defaultdict(list)
+        for kind, shown, _ in new:
+            by_kind[kind].append(shown)
+        if new:
+            lines.append(f"Rules: {len(new)} error(s) that this change adds. Correct each one:")
+            lines += ["  " + HOUSE_TEXT[kind].format(", ".join(shown[:MAX_SHOWN]) + (" …" if len(shown) > MAX_SHOWN else ""))
+                      for kind, shown in by_kind.items()]
+        else:
+            lines.append(f"Rules: this change adds no error of the rules of this file ({', '.join(group.house)}).")
+        if house_kept:
+            lines.append(f"The file had {house_kept} such item(s) at HEAD. This change did not add them.")
     note(f"sternly: {rel} after this change. " + "\n".join(lines)
          + "\nNo error does not prove STE: the checker does not know the meaning of a word in a sentence.")
 
@@ -1027,7 +1175,7 @@ def commit_problems(d):
         rules = rules_of(repo, root)
     except ConfigError as e:
         return [f"  The config is not correct. {e}. Stop and tell the user."]
-    if not rules or not rules.globs:
+    if not rules or not rules.groups:
         return []
     status = git_out("-C", str(root), "status", "--porcelain", "-z", "--untracked-files=all")
     out, entries, n = [], (status or "").split("\0"), 0
@@ -1039,7 +1187,8 @@ def commit_problems(d):
         if e[0] in "RC" and n < len(entries):
             orig, n = entries[n], n + 1
         f = root / rel
-        if not rules.has_file(rel) or not f.is_file():
+        group = rules.group_of(rel)
+        if not group or group.mode != "block" or not f.is_file():
             continue
         text = f.read_text(errors="replace")
         before = git_out("-C", str(root), "show", f"HEAD:{orig}")     # None: a new file
@@ -1052,6 +1201,8 @@ def commit_problems(d):
             out.append(f"  {rel} line {e['line']}, in “{e['src'][:70]}{'…' if len(e['src']) > 70 else ''}”: {e['msg'][:230]}")
         if len(errors) > MAX_SHOWN:
             out.append(f"  {rel}: … and {len(errors) - MAX_SHOWN} more")
+        for kind, shown, line in house_added(text, before, group.house)[0][:MAX_SHOWN]:
+            out.append(f"  {rel} line {line}: " + HOUSE_TEXT[kind].format(shown))
     if out:
         out.append(f"  ({config_note(rules)})")
     return out
@@ -1061,8 +1212,7 @@ def commit_check(cmd, cwd):
     for d in sorted(commit_dirs(cmd, cwd)):
         problems = commit_problems(d)
         if problems:
-            deny("sternly: git did not commit. A change adds an error from the STE checker that the file did not "
-                 "have at HEAD:\n" + "\n".join(problems)
+            deny("sternly: git did not commit. A change adds an error that the file did not have at HEAD:\n" + "\n".join(problems)
                  + "\nCorrect the text, then commit again. A file may keep an error that it had at HEAD.")
 
 
