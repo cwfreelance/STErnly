@@ -59,13 +59,21 @@ def phrase_entries(lex, words):
     return []
 
 
+NOT_IN = ("not in the dictionary. Use it only as a technical name in the term list "
+          "(rule 1.5 or 1.12), or replace it")
+
+
 def word_result(lex, word):
-    """(ok, lines) for one word. The rules agree with Linter.word_status of the linter."""
+    """(ok, head, lines) for one word. The rules agree with Linter.lookup and Linter.word_status."""
     low = word.replace("’", "'").lower()
+    if L.CONTRACTION_RE.search(low) or low in L.S_CONTRACTIONS or low in ("can't", "won't"):
+        return False, "not approved: a contraction. Write all the words in full (rule 4.2)", []
     if low.endswith("'s"):
         low = low[:-2]
     elif low.endswith("'") and len(low) > 2:
         low = low[:-1]
+    if low in L.GENDER_WORDS:
+        return False, "not approved: a gender-specific word. Use a neutral word (rule GR-7)", []
     cands = lex.candidates(low)
     ok, notok, unlisted = [], [], []
     for e, how in cands:
@@ -90,14 +98,21 @@ def word_result(lex, word):
         if how == "ing":
             head = (f"not approved: the -ing form of the approved verb {e['headword']}. Rule 3.5 permits it only "
                     "in a technical name")
+        elif not e["forms"] and e["pos"] == "v":
+            return True, (f"approved, but confirm the form: the dictionary prints no forms for the verb "
+                          f"{e['headword']}"), [L.summarize_entry(e)]
         else:
             listed = ", ".join(e["forms"]) or "none"
             head = f"not approved: a form of {e['headword']} that the dictionary does not list (listed forms: {listed})"
         return False, head, [L.summarize_entry(e)]
     if notok_entries:
         return False, "not approved", [L.summarize_entry(e) for e in notok_entries]
-    return False, ("not in the dictionary. Use it only as a technical name in the term list "
-                   "(rule 1.5 or 1.12), or replace it"), []
+    if low in L.SPELLED_NUMBERS:
+        return True, "approved: a number (rule 1.5 category 9)", []
+    american = L.Linter(lex, L.Claims()).british(low)
+    if american:
+        return False, f"not approved: British spelling. Use the American spelling “{american}” (rule 1.14)", []
+    return False, NOT_IN, []
 
 
 def main(argv):
@@ -152,7 +167,7 @@ def main(argv):
                 continue
             ok, head, lines = word_result(lex, w)
             # As the linter does: a hyphenated word that is not in the dictionary is checked by its parts.
-            if not ok and not lines and "-" in w.strip("-"):
+            if head == NOT_IN and "-" in w.strip("-"):
                 if all(word_result(lex, s)[0] for s in w.split("-") if s):
                     ok, head = True, "approved (each part of the hyphenated word)"
             all_ok = all_ok and ok

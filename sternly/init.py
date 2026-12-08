@@ -59,13 +59,20 @@ def config_for(top, md):
     return cfg
 
 
-def candidates(lex, top, md, glossaries):
+def candidates(lex, top, md, glossaries, terms=()):
     """(word, uses, first place) for the words that the linter reports as not in the dictionary or
-    as a probable proper noun. The most frequent first."""
+    as a probable proper noun. The most frequent first. A word that a glossary or a term list of
+    the config has is not a candidate."""
     claims = L.Claims()
     for g in glossaries:
         if (top / g).is_file():
             L.load_glossary(claims, top / g)
+    for t in terms:
+        if (top / t).is_file():
+            try:
+                L.load_allow(claims, top / t)
+            except SystemExit:      # a line that is not correct: the linter reports it
+                pass
     linter = L.Linter(lex, claims)
     count, first, spelling = collections.Counter(), {}, collections.defaultdict(collections.Counter)
     for f in md:
@@ -117,6 +124,8 @@ def main(argv):
     cfg = old_cfg if old_cfg is not None else config_for(top, md)
     glossaries = cfg.get("glossary") or []
     glossaries = [glossaries] if isinstance(glossaries, str) else [g for g in glossaries if isinstance(g, str)]
+    terms = cfg.get("terms") or []
+    terms = [terms] if isinstance(terms, str) else [t for t in terms if isinstance(t, str)]
 
     d = cfg.get("dictionary")
     dict_path = top / pathlib.Path(d).expanduser() if isinstance(d, str) else L.DICT_PATH
@@ -132,7 +141,7 @@ def main(argv):
     if (top / TERMS).exists():
         kept.append(TERMS)
     else:
-        rows = candidates(lex, top, md, glossaries) if lex else []
+        rows = candidates(lex, top, md, glossaries, terms) if lex else []
         note = f"{len(rows)} candidates" if lex else "only the header: no dictionary"
         writes.append((TERMS, term_list(rows), note))
 
@@ -151,8 +160,6 @@ def main(argv):
     for rel in kept:
         print(f"Did not touch {rel}: it is there.")
 
-    terms = cfg.get("terms") or []
-    terms = [terms] if isinstance(terms, str) else terms
     steps = []
     if lex is None:
         steps.append(f"The dictionary is not at {dict_path}. Make it from your PDF of ASD-STE100 Issue 9: "

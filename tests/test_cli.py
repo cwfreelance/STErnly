@@ -98,6 +98,27 @@ code, out = sternly(WORDS, "word", "the test now")
 check("word: a phrase that is not in the dictionary is checked word by word",
       code == 1 and "the: approved" in out and "now: not approved" in out, out)
 
+code, out = sternly(WORDS, "word", "colour")
+check("word: British spelling gives the American spelling, as the linter does", code == 1
+      and "British spelling" in out and "“color”" in out and "term list" not in out, out)
+
+code, out = sternly(WORDS, "word", "don't", "it's")
+check("word: a contraction is not approved", code == 1 and out.count("a contraction") == 2 and "4.2" in out, out)
+
+code, out = sternly(WORDS, "word", "user's")
+check("word: a possessive form is approved", code == 0 and "user's: approved" in out, out)
+
+code, out = sternly(WORDS, "word", "he")
+check("word: a gender-specific word is not approved", code == 1 and "GR-7" in out and "term list" not in out, out)
+
+code, out = sternly(WORDS, "word", "seven", "twenty-one")
+check("word: a spelled number is approved", code == 0 and "seven: approved: a number" in out
+      and "twenty-one: approved" in out, out)
+
+code, out = sternly(WORDS, "word", "musts")
+check("word: a form of a verb with no printed forms is a check, not an error", code == 0
+      and "confirm the form" in out and "MUST (v)" in out, out)
+
 code, out = sternly(tmp, "word", "show")
 check("word: outside a repo it uses the dictionary only", code == 0 and "show: approved" in out, out)
 
@@ -157,6 +178,12 @@ check("init: a repo with a config keeps it", code == 0 and (HAS_CONFIG / ".stern
 check("init: it says when the config does not name the term list", 'does not name docs/ste-terms.tsv' in out, out)
 
 OLD_TERMS = "Kubernetes\tTN rule 1.5 category 19\tcontainer system\n"
+OWN_TERMS = fresh("ownterms", {".sternly.json": json.dumps({"terms": ["terms.tsv"]}), "terms.tsv": OLD_TERMS})
+code, out = sternly(OWN_TERMS, "init")
+terms = (OWN_TERMS / "docs/ste-terms.tsv").read_text() if (OWN_TERMS / "docs/ste-terms.tsv").is_file() else ""
+check("init: a term of a term list of the config is not a candidate", code == 0 and "Kubernetes" not in terms
+      and "# frobnicator\t" in terms, terms)
+
 HAS_TERMS = fresh("hasterms", {"docs/ste-terms.tsv": OLD_TERMS})
 code, out = sternly(HAS_TERMS, "init")
 check("init: a repo with a term list keeps it", code == 0
