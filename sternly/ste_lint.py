@@ -2,7 +2,7 @@
 
 Usage:
     python3 ste_lint.py FILE.md [MORE.md ...] [--terms TERMS.tsv] [--glossary GLOSSARY.md] [--json]
-    [--dictionary PATH] [--brief] [--base OLD.md]
+    [--dictionary PATH] [--brief] [--base OLD.md] [--level strict|standard|lite] [--rule KEY=LEVEL]
 
 --terms TERMS.tsv is your list of technical names, one on each line: term<TAB>category[<TAB>note].
 --glossary FILE.md claims each bold term of that file (four words at most) as a technical name.
@@ -10,6 +10,17 @@ You can give --terms and --glossary more than one time.
 --brief prints only the findings under their line numbers, and the TOTAL line.
 --base OLD.md (one FILE only) reports only the errors that FILE adds compared with OLD.md, and how
 many errors of OLD.md it keeps. Checks are not compared. The exit code is 1 only if FILE adds an error.
+--level sets the severities of the findings (default standard):
+    standard  the severities below.
+    lite      an error that a word choice causes (a word that is not approved, an -ing form, a form
+              that the dictionary does not list, British spelling, a gender word) is a check. The
+              errors of structure and grammar stay errors.
+    strict    standard, and a word that is not in the dictionary or a probable proper noun is an
+              error: each name must be in the term list.
+--rule KEY=LEVEL sets the level of each finding whose type is KEY, or whose rule numbers include
+KEY (for example --rule contraction=check, --rule 3.4=off). LEVEL is error, check, or off. "off"
+removes the finding. A --rule wins over --level; when two --rule apply, the last one wins. You
+can give --rule more than one time. The counts, the exit code, and --base use these levels.
 
 Every finding cites a rule of Part 1 (or a GR recommendation). Severities:
     error  a rule is broken for certain
@@ -892,9 +903,10 @@ class Finding(dict):
 
 
 class Linter:
-    def __init__(self, lex, claims):
+    def __init__(self, lex, claims, levels=None):
         self.lex = lex
         self.claims = claims
+        self.levels = levels   # from make_levels(); None keeps each severity
 
     def lint_file(self, path):
         text = pathlib.Path(path).read_text()
@@ -1716,6 +1728,8 @@ class Linter:
 
     # -- report ---------------------------------------------------------------------------------
     def report(self, path):
+        if self.levels:
+            self.findings = apply_levels(self.findings, self.levels)
         f = sorted(self.findings, key=lambda x: (x["line"], SEV_RANK[x["severity"]], x["rule"]))
         # remove exact duplicates
         seen, uniq = set(), []
@@ -1800,6 +1814,55 @@ def compare_with_base(rep, text, base_rep, base_text):
     return out
 
 
+# --------------------------------------------------------------------------------------------
+# Rule levels
+# --------------------------------------------------------------------------------------------
+
+LEVELS = ("error", "check", "off")
+# The types of error that a word choice causes: the cause is the dictionary. The preset "lite"
+# makes them checks. Each other type of error is about structure or grammar, and stays an error
+# in each preset: sentence-length, paragraph-length, perfect-tense, progressive, modal-passive,
+# contraction, semicolon, vertical-list. (A hyphenated word or a word with a slash gives the type
+# of its worst part.)
+WORD_ERROR_TYPES = ("not-approved", "ing-form", "unlisted-form", "spelling", "gender-word")
+PRESETS = {
+    "standard": {},
+    "lite": {t: "check" for t in WORD_ERROR_TYPES},
+    # Each word that is not in the dictionary must be in the term list.
+    "strict": {"not-in-dictionary": "error", "probable-proper-noun": "error"},
+}
+
+
+def parse_rule(spec):
+    """Read one --rule KEY=LEVEL. Return (KEY, LEVEL), or None when the text is not correct."""
+    key, eq, level = spec.rpartition("=")
+    if not eq or not key or level not in LEVELS:
+        return None
+    return key, level
+
+
+def make_levels(preset="standard", rules=()):
+    """The levels as a list of (KEY, LEVEL). The preset comes first, then each --rule in its order.
+    The last KEY that applies to a finding gives its level."""
+    return sorted(PRESETS[preset].items()) + list(rules)
+
+
+def apply_levels(findings, levels):
+    """Give each finding its final severity, and remove each finding at the level "off". KEY applies
+    to a finding when it is the type of the finding or one of its rule numbers."""
+    out = []
+    for f in findings:
+        keys = {f["type"]} | set(f["rule"].split(", "))
+        level = f["severity"]
+        for key, lv in levels:
+            if key in keys:
+                level = lv
+        if level != "off":
+            f["severity"] = level
+            out.append(f)
+    return out
+
+
 SEV_ORDER = {None: 0, "check": 1, "error": 2}
 SEV_RANK = {"error": 0, "check": 1}
 
@@ -1871,10 +1934,20 @@ def main(argv=None):
                     help="print only the findings under their line numbers, and the TOTAL line")
     ap.add_argument("--base", metavar="OLD.md",
                     help="report only the errors that FILE adds compared with OLD.md (one FILE only)")
+    ap.add_argument("--level", choices=sorted(PRESETS), default="standard",
+                    help="preset of severities (default: standard)")
+    ap.add_argument("--rule", action="append", default=[], metavar="KEY=LEVEL",
+                    help="set the level (error, check, off) of a finding type or a rule number")
     args = ap.parse_args(argv)
     if args.base and len(args.files) != 1:
         print("--base takes exactly one FILE", file=sys.stderr)
         return 2
+    rules = [parse_rule(r) for r in args.rule]
+    for spec, rule in zip(args.rule, rules):
+        if rule is None:
+            print(f"--rule {spec}: give KEY=LEVEL, and LEVEL must be one of: {', '.join(LEVELS)}",
+                  file=sys.stderr)
+            return 2
     try:
         data = json.loads(pathlib.Path(args.dictionary).read_text())
     except FileNotFoundError:
@@ -1889,7 +1962,7 @@ def main(argv=None):
             return 2
     n_gloss = sum(load_glossary(claims, g) for g in args.glossary)
     n_allow = sum(load_allow(claims, a) for a in args.allow)
-    linter = Linter(lex, claims)
+    linter = Linter(lex, claims, make_levels(args.level, rules))
     reports = []
     for f in args.files + ([args.base] if args.base else []):
         if not pathlib.Path(f).exists():
