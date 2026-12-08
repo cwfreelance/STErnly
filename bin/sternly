@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""sternly: the command line of STErnly.
+
+    sternly lint FILE.md [MORE.md ...] [--brief] [--json] [--base OLD.md] [--terms F] [--glossary F]
+    sternly check <pr-body|issue-body|comment|closing> FILE
+    sternly build-dictionary PDF [--out PATH] [--page N]
+
+lint               Check Markdown against ASD-STE100. In a git repo that has a .sternly.json, it uses
+                   the term lists, the glossary, and the dictionary of that config when the command
+                   line gives none of them.
+check              Tell if the hook lets `gh` send this text as a record of the repo.
+build-dictionary   Make the dictionary from your PDF of ASD-STE100 Issue 9 (needs pymupdf).
+"""
+import os
+import pathlib
+import subprocess
+import sys
+
+LIB = pathlib.Path(os.path.realpath(__file__)).parent.parent / "sternly"
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0 if args else 2
+    cmd, rest = args[0], args[1:]
+    if cmd == "lint":
+        script = "ste_lint.py"
+        if not any(a.split("=")[0] in ("--terms", "--allow", "--glossary", "--dictionary") for a in rest):
+            sys.path.insert(0, str(LIB))
+            import guard
+            repo = guard.repo_at(os.getcwd())
+            try:
+                rules = guard.rules_of(repo, repo.here) if repo else None
+            except guard.ConfigError as e:
+                sys.exit(f"sternly: the config is not correct. {e}")
+            if rules:
+                for t in rules.terms:
+                    rest += ["--terms", str(t)]
+                for g in rules.glossary:
+                    rest += ["--glossary", str(g)]
+                rest += ["--dictionary", str(rules.dictionary)]
+    elif cmd == "check":
+        script, rest = "guard.py", ["check"] + rest
+    elif cmd == "build-dictionary":
+        script = "build_dictionary.py"
+    else:
+        sys.exit(f"sternly: no command `{cmd}`. Commands: lint, check, build-dictionary (sternly --help)")
+    return subprocess.call([sys.executable, "-W", "ignore", str(LIB / script)] + rest)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

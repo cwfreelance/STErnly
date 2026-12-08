@@ -1,0 +1,10 @@
+{
+  "terms": ["docs/ste-terms.tsv"],
+  "glossary": ["GLOSSARY.md"],
+  "files": ["docs/adr/*.md"],
+  "records": {
+    "limits": { "pr-body": 300, "issue-body": 400, "comment": 120 },
+    "closing-comment-lines": 1,
+    "unlimited-title-prefixes": ["Spec:"]
+  }
+}

@@ -1,0 +1,10 @@
+# A term list for STErnly. Copy this file into your repo and name it in the "terms" of .sternly.json.
+# One line: term<TAB>category<TAB>note. The category starts with TN (technical noun) or TV (technical verb).
+# A term in lower case agrees with each mix of capital letters. A term with a capital letter agrees only with that capital letter.
+
+GitHub	TN rule 1.5 category 11	company
+Postgres	TN rule 1.5 category 19	database system
+API	TN rule 1.5 category 19	interface of a software system
+endpoint	TN rule 1.5 category 19	URL of an API
+pull request	TN rule 1.5 category 19	GitHub name for a proposed change
+deploy	TV rule 1.12 category 2	to install a version on a server

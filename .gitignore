@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.DS_Store
+# The standard has a copyright. Its PDF and the dictionary that build_dictionary.py makes stay out of the repo.
+*.pdf
+dictionary.json
