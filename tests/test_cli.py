@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Tests for `sternly word` and `sternly init`. Run: python3 tests/test_cli.py
+
+The tests need git and Python only. They use the small dictionary of fixture.py (not the dictionary of
+the standard), and git repos in a temporary folder.
+"""
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+import fixture  # noqa: E402
+
+CLI = str(ROOT / "bin" / "sternly")
+GIT = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+
+tmp = pathlib.Path(tempfile.mkdtemp(prefix="sternly-cli-test-")).resolve()
+DICT = tmp / "dictionary.json"
+fixture.write_dictionary(DICT)
+ENV = dict(os.environ, STERNLY_DICTIONARY=str(DICT), HOME=str(tmp / "home"))
+NO_DICT = dict(ENV, STERNLY_DICTIONARY=str(tmp / "missing.json"))
+
+failed = total = 0
+
+
+def check(name, cond, detail=""):
+    global failed, total
+    total += 1
+    if cond:
+        print(f"ok    {name}")
+    else:
+        failed += 1
+        print(f"FAIL  {name}\n      {detail}")
+
+
+def sternly(cwd, *args, env=None):
+    p = subprocess.run([sys.executable, CLI] + list(args), cwd=str(cwd), env=env or ENV,
+                       capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def make_repo(name, files):
+    """A git repo with these files (path -> text), all of them added to the index."""
+    d = tmp / name
+    d.mkdir()
+    for rel, text in files.items():
+        (d / rel).parent.mkdir(parents=True, exist_ok=True)
+        (d / rel).write_text(text)
+    subprocess.run(["git", "-C", str(d)] + GIT + ["init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(d)] + GIT + ["add", "."], check=True)
+    return d
+
+
+# ---------- sternly word ----------
+
+WORDS = make_repo("words", {
+    ".sternly.json": json.dumps({"terms": ["docs/terms.tsv"], "glossary": ["GLOSSARY.md"]}),
+    "docs/terms.tsv": "# term<TAB>category<TAB>note\nPostgres\tTN rule 1.5 category 19\tdatabase system\n",
+    "GLOSSARY.md": "**Ledger**: a list of records.\n",
+})
+
+code, out = sternly(WORDS, "word", "show")
+check("word: an approved word", code == 0 and "show: approved" in out and "SHOW (v)" in out
+      and "SHOWS, SHOWED" in out, out)
+
+code, out = sternly(WORDS, "word", "shows", "tests")
+check("word: a listed form and a plural are approved", code == 0 and "shows: approved (a form of SHOW)" in out
+      and "tests: approved (a form of TEST)" in out, out)
+
+code, out = sternly(WORDS, "word", "showing")
+check("word: an -ing form is not approved", code == 1 and "-ing form" in out and "3.5" in out, out)
+
+code, out = sternly(WORDS, "word", "now")
+check("word: a word that is not approved gives the alternatives", code == 1 and "now: not approved" in out
+      and "AT THIS TIME" in out, out)
+
+code, out = sternly(WORDS, "word", "Postgres", "Ledger")
+check("word: claimed in the term list and the glossary", code == 0
+      and "Postgres: claimed in docs/terms.tsv" in out and "Ledger: claimed in GLOSSARY.md" in out, out)
+
+code, out = sternly(WORDS, "word", "frobnicator")
+check("word: a word that is not in the dictionary", code == 1 and "not in the dictionary" in out
+      and "term list" in out, out)
+
+code, out = sternly(WORDS, "word", "show", "now")
+check("word: one word that is not approved gives exit code 1", code == 1, out)
+
+code, out = sternly(WORDS, "word", "makes sure")
+check("word: a phrase in quotes, with a form", code == 0 and "makes sure: approved" in out
+      and "MAKE SURE (v)" in out, out)
+
+code, out = sternly(WORDS, "word", "the test now")
+check("word: a phrase that is not in the dictionary is checked word by word",
+      code == 1 and "the: approved" in out and "now: not approved" in out, out)
+
+code, out = sternly(tmp, "word", "show")
+check("word: outside a repo it uses the dictionary only", code == 0 and "show: approved" in out, out)
+
+code, out = sternly(WORDS, "word", "show", env=NO_DICT)
+check("word: a missing dictionary gives exit code 2", code == 2 and "sternly build-dictionary <PDF>" in out, out)
+
+
+# ---------- sternly init ----------
+
+DOC = ("# Start\n\nThe Kubernetes test shows the result. Kubernetes reads the frobnicator.\n\n"
+       "The Kubernetes user reads it. The Ledger has a line.\n")
+
+
+def fresh(name, extra=None):
+    files = {"docs/guide.md": DOC, "src/notes.md": "The test has a line.\n", "README.md": "The test.\n",
+             "examples/x.md": "The test.\n", "tests/y.md": "The test.\n", ".github/z.md": "The test.\n"}
+    files.update(extra or {})
+    return make_repo(name, files)
+
+
+def tree(d):
+    return sorted(str(p.relative_to(d)) for p in d.rglob("*") if ".git" not in p.parts)
+
+
+FRESH = fresh("fresh", {"GLOSSARY.md": "**Ledger**: a test.\n"})
+code, out = sternly(FRESH, "init")
+cfg = json.loads((FRESH / ".sternly.json").read_text()) if (FRESH / ".sternly.json").is_file() else {}
+check("init: a fresh repo gets the config", code == 0 and cfg == {
+    "terms": ["docs/ste-terms.tsv"], "glossary": ["GLOSSARY.md"],
+    "files": [{"paths": ["docs/**/*.md"], "mode": "report"}, {"paths": ["src/**/*.md"], "mode": "report"}],
+    "records": {"limits": {"pr-body": 300, "issue-body": 400, "comment": 120}}}, f"{code} {cfg}\n{out}")
+check("init: the config has two spaces of indent", (FRESH / ".sternly.json").read_text().startswith('{\n  "terms"'))
+terms = (FRESH / "docs/ste-terms.tsv").read_text() if (FRESH / "docs/ste-terms.tsv").is_file() else ""
+rows = [l for l in terms.splitlines() if "\t" in l and "category ?" in l]
+check("init: the candidates are comments, the most frequent first",
+      len(rows) == 2 and rows[0] == "# Kubernetes\tTN rule 1.5 category ?\t3 uses, first: docs/guide.md:3"
+      and rows[1] == "# frobnicator\tTN rule 1.5 category ?\t1 use, first: docs/guide.md:3", terms)
+check("init: a glossary term is not a candidate", "Ledger" not in terms, terms)
+check("init: the header tells how to approve a name", 'remove the "# "' in terms and "term<TAB>category" in terms)
+check("init: it prints what it wrote and the next steps", "Wrote .sternly.json" in out
+      and "Wrote docs/ste-terms.tsv" in out and "Next steps" in out, out)
+
+NO_GLOSSARY = fresh("noglossary")
+sternly(NO_GLOSSARY, "init")
+cfg = json.loads((NO_GLOSSARY / ".sternly.json").read_text())
+check("init: no glossary key when there is no GLOSSARY.md", "glossary" not in cfg, cfg)
+
+ROOT_ONLY = make_repo("rootonly", {"README.md": "The test.\n"})
+sternly(ROOT_ONLY, "init")
+cfg = json.loads((ROOT_ONLY / ".sternly.json").read_text())
+check("init: no files key when no folder has Markdown", "files" not in cfg, cfg)
+
+HAS_CONFIG = fresh("hasconfig", {".sternly.json": "{}\n"})
+code, out = sternly(HAS_CONFIG, "init")
+check("init: a repo with a config keeps it", code == 0 and (HAS_CONFIG / ".sternly.json").read_text() == "{}\n"
+      and "Did not touch .sternly.json" in out and (HAS_CONFIG / "docs/ste-terms.tsv").is_file(), out)
+check("init: it says when the config does not name the term list", 'does not name docs/ste-terms.tsv' in out, out)
+
+OLD_TERMS = "Kubernetes\tTN rule 1.5 category 19\tcontainer system\n"
+HAS_TERMS = fresh("hasterms", {"docs/ste-terms.tsv": OLD_TERMS})
+code, out = sternly(HAS_TERMS, "init")
+check("init: a repo with a term list keeps it", code == 0
+      and (HAS_TERMS / "docs/ste-terms.tsv").read_text() == OLD_TERMS
+      and "Did not touch docs/ste-terms.tsv" in out and (HAS_TERMS / ".sternly.json").is_file(), out)
+
+DRY = fresh("dry")
+before = tree(DRY)
+code, out = sternly(DRY, "init", "--dry-run")
+check("init --dry-run writes nothing", code == 0 and tree(DRY) == before, f"{before} {tree(DRY)}")
+check("init --dry-run prints what it would write", "It would write .sternly.json" in out
+      and '"mode": "report"' in out and "# Kubernetes\tTN rule 1.5 category ?" in out, out)
+
+NODICT = fresh("nodict")
+code, out = sternly(NODICT, "init", env=NO_DICT)
+terms = (NODICT / "docs/ste-terms.tsv").read_text() if (NODICT / "docs/ste-terms.tsv").is_file() else ""
+check("init: with no dictionary it writes the config and only the header", code == 0
+      and (NODICT / ".sternly.json").is_file() and terms and "category ?\t" not in terms
+      and all(l.startswith("#") for l in terms.splitlines()), terms)
+check("init: with no dictionary it says how to make it", "sternly build-dictionary <PDF>" in out, out)
+
+code, out = sternly(FRESH / "docs", "init")
+check("init: refuses a folder that is not the top level", code == 2 and "top level" in out, out)
+
+code, out = sternly(tmp, "init")
+check("init: refuses a folder that is not in a git repo", code == 2, out)
+
+def name(i):
+    return "Zork" + chr(97 + i // 26) + chr(97 + i % 26)
+
+
+MANY = make_repo("many", {"docs/many.md": "".join(f"The {name(i)} test.\n\n" * (80 - i) for i in range(70))})
+sternly(MANY, "init")
+rows = [l for l in (MANY / "docs/ste-terms.tsv").read_text().splitlines() if "category ?" in l]
+check("init: 60 candidates at most", len(rows) == 60 and rows[0].startswith(f"# {name(0)}\t")
+      and rows[-1].startswith(f"# {name(59)}\t"), rows[:2] + rows[-2:])
+
+shutil.rmtree(tmp)
+print(f"\n{total - failed} of {total} tests passed")
+sys.exit(1 if failed else 0)
