@@ -1,10 +1,44 @@
 {
-  "terms": ["docs/ste-terms.tsv"],
-  "glossary": ["GLOSSARY.md"],
-  "files": ["docs/adr/*.md"],
+  "terms": [
+    "docs/ste-terms.tsv"
+  ],
+  "glossary": [
+    "GLOSSARY.md"
+  ],
+  "files": [
+    {
+      "paths": [
+        "docs/adr/*.md"
+      ],
+      "mode": "block",
+      "rules": [
+        "no-dated-notes",
+        "no-issue-pointers",
+        "open-list-last"
+      ]
+    },
+    {
+      "paths": [
+        "docs/**/*.md"
+      ],
+      "exclude": [
+        "docs/archive/**"
+      ],
+      "mode": "report"
+    }
+  ],
   "records": {
-    "limits": { "pr-body": 300, "issue-body": 400, "comment": 120 },
+    "limits": {
+      "pr-body": 300,
+      "issue-body": 400,
+      "comment": 120
+    },
+    "titles": true,
     "closing-comment-lines": 1,
-    "unlimited-title-prefixes": ["Spec:"]
-  }
+    "unlimited-title-prefixes": [
+      "Spec:"
+    ]
+  },
+  "commit-messages": true,
+  "level": "standard"
 }

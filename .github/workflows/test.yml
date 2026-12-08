@@ -21,3 +21,5 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python3 tests/run_tests.py
+      - run: python3 tests/test_levels.py
+      - run: python3 tests/test_cli.py

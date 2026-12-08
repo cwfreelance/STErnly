@@ -235,6 +235,18 @@ class Rules:
         if d is not None and not isinstance(d, str):
             raise ConfigError('"dictionary" must be a path')
         self.dictionary = pathlib.Path(checkout) / pathlib.Path(d).expanduser() if d else DICT_PATH
+        self.level, self.rule_levels = cfg.get("level", "standard"), cfg.get("rule-levels") or {}
+        if self.level not in ("strict", "standard", "lite"):
+            raise ConfigError('"level" must be "strict", "standard", or "lite"')
+        if not isinstance(self.rule_levels, dict) or any(v not in ("error", "check", "off") for v in self.rule_levels.values()):
+            raise ConfigError('"rule-levels" gives "error", "check", or "off" to a rule number or to a type of finding')
+
+    def level_args(self):
+        """The arguments that give the levels of the config to the checker."""
+        out = ["--level", self.level] if self.level != "standard" else []
+        for key, level in self.rule_levels.items():
+            out += ["--rule", f"{key}={level}"]
+        return out
 
     def group_of(self, rel):
         """The first group of `files` that has this path, or None."""
@@ -328,7 +340,7 @@ def ste_errors(rules, text):
             args += ["--terms", str(t)]
         for g in rules.glossary:
             args += ["--glossary", str(g)]
-        p = subprocess.run(args, capture_output=True, text=True, timeout=120)
+        p = subprocess.run(args + rules.level_args(), capture_output=True, text=True, timeout=120)
     if p.returncode not in (0, 1):
         return [], "the STE checker stopped: " + (p.stderr.strip().splitlines() or ["no message"])[-1][:200]
     lines = text.split("\n")

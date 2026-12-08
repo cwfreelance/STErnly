@@ -46,6 +46,7 @@ LONG = "\n\n".join([PARA] * 6)  # 180 words, no STE error
 (F / "labels.json").write_text(json.dumps({"labels": ["x"]}))
 (F / "latin1.md").write_bytes(b"\xff\xfe The API now has it.\n")
 (F / "reuse.md").write_text(GOOD + "\n")
+(F / "levels.md").write_text(BAD + "\n\nIt's good.\n")
 (F / "spec600.md").write_text("\n\n".join([PARA] * 20) + "\n")    # 600 words, no STE error
 (F / "spec3600.md").write_text("\n\n".join([PARA] * 120) + "\n")  # longer than each live body below
 
@@ -474,6 +475,21 @@ cli(["check", "issue-body", f"{F}/bad.md"], MAIN, 1, ["“now” is not approved
 cli(["check", "comment", f"{F}/good.md"], NO_CFG, 1, ["not in a git repo that has a .sternly.json"])
 cli(["check", "ticket", f"{F}/good.md"], MAIN, 1, ["usage:"])
 cli(["nope"], MAIN, 1, ["no command"])
+
+# The levels of the config.
+LITE = make_repo("lite", {"level": "lite"})
+STRICT = make_repo("strict", {"level": "strict"})
+RULE_OFF = make_repo("ruleoff", {"rule-levels": {"contraction": "off", "1.1": "check"}})
+BAD_LEVEL = make_repo("badlevel", {"level": "soft"})
+bash_cases([
+    ("level lite: a word that is not approved does not stop", f'gh pr comment 32 --body "{BAD}"', LITE, "allow", None),
+    ("level lite: a contraction stops", 'gh pr comment 32 --body "It is new. It\'s good."'.replace("\\", ""), LITE, "deny", "contraction"),
+    ("level strict: a name that is not in the term list stops", 'gh pr comment 32 --body "The API has a new endpoint."', STRICT, "deny", "STE"),
+    ("level standard: the same text goes", 'gh pr comment 32 --body "The API has a new endpoint."', MIN, "allow", None),
+    ("rule-levels: off, and a rule number", f"gh pr comment 32 --body-file {F}/levels.md", RULE_OFF, "allow", None),
+    ("rule-levels: the same text stops with no levels", f"gh pr comment 32 --body-file {F}/levels.md", MIN, "deny", ["contraction", "“now” is not approved"]),
+    ("level that is not known", f"gh pr comment 32 --body-file {F}/good.md", BAD_LEVEL, "deny", ["the config is not correct", '"level" must be']),
+])
 
 # Titles, commit messages, and the plain git hooks. Each is off until the config turns it on.
 MSG = make_repo("msg", {"terms": ["docs/terms.tsv"], "commit-messages": True, "records": {"titles": True}, "files": ["docs/adr/*.md"]})

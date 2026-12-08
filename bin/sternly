@@ -2,9 +2,11 @@
 """sternly: the command line of STErnly.
 
     sternly lint FILE.md [MORE.md ...] [--brief] [--json] [--base OLD.md] [--terms F] [--glossary F]
+                 [--level strict|standard|lite] [--rule KEY=error|check|off]
     sternly check <pr-body|issue-body|comment|closing> FILE
     sternly word WORD [MORE ...]
     sternly init [--dry-run]
+    sternly install-git-hook
     sternly build-dictionary PDF [--out PATH] [--page N]
 
 lint               Check Markdown against ASD-STE100. In a git repo that has a .sternly.json, it uses
@@ -16,6 +18,8 @@ word               Tell if each word is approved, not approved (with the alterna
                    Exit code 0 when each word is approved or claimed, 1 when not.
 init               At the top level of a git repo: write .sternly.json and the term list
                    docs/ste-terms.tsv with candidates for technical names. It writes over no file.
+install-git-hook   Write the pre-commit and commit-msg hooks of the repo, for a commit that Claude Code
+                   does not make. Do it again after an update moves the plugin.
 build-dictionary   Make the dictionary from your PDF of ASD-STE100 Issue 9 (needs pymupdf).
 """
 import os
@@ -48,14 +52,18 @@ def main():
                 for g in rules.glossary:
                     rest += ["--glossary", str(g)]
                 rest += ["--dictionary", str(rules.dictionary)]
+                if not any(a.split("=")[0] in ("--level", "--rule") for a in rest):
+                    rest += rules.level_args()
     elif cmd == "check":
         script, rest = "guard.py", ["check"] + rest
     elif cmd in ("word", "init"):
         script = f"{cmd}.py"
+    elif cmd == "install-git-hook":
+        script, rest = "guard.py", ["install-git-hook"] + rest
     elif cmd == "build-dictionary":
         script = "build_dictionary.py"
     else:
-        sys.exit(f"sternly: no command `{cmd}`. Commands: lint, check, word, init, build-dictionary (sternly --help)")
+        sys.exit(f"sternly: no command `{cmd}`. Commands: lint, check, word, init, install-git-hook, build-dictionary (sternly --help)")
     return subprocess.call([sys.executable, "-W", "ignore", str(LIB / script)] + rest)
 
 
