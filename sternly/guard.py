@@ -51,6 +51,7 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from paths import DICT_PATH  # noqa: E402
+from rule_keys import is_known_key, key_problem  # noqa: E402
 
 LINTER = HERE / "ste_lint.py"
 CONFIG = ".sternly.json"
@@ -241,6 +242,9 @@ class Rules:
             raise ConfigError('"level" must be "strict", "standard", or "lite"')
         if not isinstance(self.rule_levels, dict) or any(v not in ("error", "check", "off") for v in self.rule_levels.values()):
             raise ConfigError('"rule-levels" gives "error", "check", or "off" to a rule number or to a type of finding')
+        bad = [k for k in self.rule_levels if not is_known_key(k)]
+        if bad:
+            raise ConfigError(f'"rule-levels": {key_problem(bad[0])}')
 
     def glossary_args(self):
         """The arguments that give the glossary files of the config to the checker."""

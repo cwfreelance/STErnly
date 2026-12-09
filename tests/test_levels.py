@@ -4,6 +4,7 @@
 The tests use the small dictionary of fixture.py (not the dictionary of the standard) and files in
 a temporary folder.
 """
+import ast
 import json
 import pathlib
 import shutil
@@ -13,7 +14,10 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / "sternly"))
 import fixture  # noqa: E402
+import rule_keys  # noqa: E402
+import ste_lint  # noqa: E402
 
 LINT = str(ROOT / "sternly" / "ste_lint.py")
 tmp = pathlib.Path(tempfile.mkdtemp(prefix="sternly-levels-")).resolve()
@@ -141,8 +145,10 @@ report(s["perfect-tense"] == ["check"] and s["modal-passive"] == ["check"] and s
        "--rule by rule number: 3.4=check", str(s))
 _, d, _ = lint_json(ALL, "--rule", "GR-7=check")
 report(severities(d)["gender-word"] == ["check"], "--rule by rule number: GR-7=check", str(severities(d)))
-_, d, _ = lint_json(ALL, "--rule", "3=off", "--rule", "1=off")
-report(severities(d) == severities(std), "--rule: a part of a rule number does not apply", str(severities(d)))
+kept = ste_lint.apply_levels([{"type": "not-approved-tn-example", "rule": "1.12", "severity": "check"}], [("1.1", "off")])
+report(len(kept) == 1, "--rule: a part of a rule number does not apply (1.1 does not apply to 1.12)", str(kept))
+code, d, _ = lint_json(ALL, "--rule", "9.9=off")
+report(code == 1 and severities(d) == severities(std), "--rule: a rule number that no finding has changes nothing", str(severities(d)))
 
 # 7. off removes the finding, from the findings, the counts, and the summary lists.
 _, d, _ = lint_json(ALL, "--rule", "4.3=off", "--rule", "not-approved=off")
@@ -199,6 +205,73 @@ for args, needle in [(["--rule", "contraction=warn"], "LEVEL must be one of"),
                      (["--level"], "expected one argument")]:
     code, out, err = lint(ALL, *args)
     report(code == 2 and needle in err and out == "", "bad input: " + " ".join(args), f"(exit {code}) {err[-200:]!r}")
+
+# 11. A KEY that is not a type of finding and does not have the form of a rule number: exit 2. The
+# message names the KEY, gives the nearest known key, and gives the types of finding. A section
+# number alone (3) is not a rule number: no finding has it.
+NEAR = "The nearest known key is"
+for spec, needles in [("contractions=off", ['"contractions" is not a type of finding', f'{NEAR} "contraction"']),
+                      ("3=off", ['"3" is not a type of finding or a rule number']),
+                      ("1=off", ['"1" is not']),
+                      ("gr-7=check", [f'{NEAR} "GR-7"']),
+                      ("frobnicate=off", ['"frobnicate" is not'])]:
+    code, out, err = lint(ALL, "--rule", "6.3=check", "--rule", spec)
+    report(code == 2 and out == "" and f"--rule {spec}: " in err and all(n in err for n in needles)
+           and "The types of finding: conjunction-that, contraction," in err and "vertical-list" in err
+           and (NEAR in err) == (spec in ("contractions=off", "gr-7=check")),
+           f"bad input: --rule {spec} names the key and gives the types", f"(exit {code}) {err[-400:]!r}")
+
+
+# 12. The list of the types of finding is the same as the types that ste_lint.py gives: the test reads
+# the source. A type comes from "type": "..." in a dict, or from the argument ftype of Linter.add.
+def texts(node):
+    """The texts that an expression can give: a text, a sum of texts, or an if-expression."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, ast.BinOp):
+        return texts(node.left) + texts(node.right)
+    if isinstance(node, ast.IfExp):
+        return texts(node.body) + texts(node.orelse)
+    return []
+
+
+linter = next(n for n in ast.parse(pathlib.Path(LINT).read_text()).body
+              if isinstance(n, ast.ClassDef) and n.name == "Linter")
+types, rules, unread = set(), set(), []
+for node in ast.walk(linter):
+    if isinstance(node, ast.Dict):
+        pairs = [(k.value, v) for k, v in zip(node.keys, node.values) if isinstance(k, ast.Constant)]
+    elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add"
+          and isinstance(node.func.value, ast.Name) and node.func.value.id == "self"):
+        pairs = list(zip(("line", "severity", "rule", "type"), node.args))     # add(line, severity, rule, ftype, ...)
+        pairs += [("type" if k.arg == "ftype" else k.arg, k.value) for k in node.keywords]
+    else:
+        continue
+    for key, value in pairs:
+        if key == "type":
+            types.update(texts(value))
+            # a type that is not a text comes from a dict of a finding, for example r["type"]
+            if not texts(value) and not (isinstance(value, ast.Subscript) and texts(value.slice) == ["type"]):
+                unread.append(ast.unparse(value))
+        elif key == "rule":
+            rules.update(r.strip() for t in texts(value) for r in t.split(",") if r.strip())
+listed = set(rule_keys.FINDING_TYPES)
+report(types == listed and not unread, "keys: FINDING_TYPES has each type that ste_lint.py gives, and no other",
+       f"not in the list: {sorted(types - listed)}; not in ste_lint.py: {sorted(listed - types)}; not read: {unread}")
+report(len(rules) > 20 and all(rule_keys.is_known_key(r) for r in rules),
+       "keys: each rule number of ste_lint.py has the form of a rule number",
+       f"{len(rules)} {sorted(r for r in rules if not rule_keys.is_known_key(r))}")
+report(list(rule_keys.FINDING_TYPES) == sorted(listed), "keys: FINDING_TYPES is in alphabetical order")
+
+# 13. The function that tells if a key is known, and the keys of the presets.
+known = ["contraction", "vertical-list", "6.3", "1.12", "GR-7", "9.9"]
+unknown = ["contractions", "3", "1", "gr-7", "GR7", "GR-", "6.", ".3", "3.4.1", " 6.3", "6.3, 8.6", ""]
+report(all(rule_keys.is_known_key(k) for k in known) and not any(rule_keys.is_known_key(k) for k in unknown),
+       "keys: is_known_key accepts a type and the form of a rule number, and nothing else",
+       f"{[k for k in known if not rule_keys.is_known_key(k)]} {[k for k in unknown if rule_keys.is_known_key(k)]}")
+preset_keys = [k for p in ste_lint.PRESETS.values() for k in p] + list(ste_lint.WORD_ERROR_TYPES)
+report(preset_keys and all(rule_keys.is_known_key(k) for k in preset_keys),
+       "keys: PRESETS and WORD_ERROR_TYPES use only known keys", str([k for k in preset_keys if not rule_keys.is_known_key(k)]))
 
 shutil.rmtree(tmp, ignore_errors=True)
 print(f"\n{total} cases, {failed} failed")

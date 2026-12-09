@@ -138,6 +138,12 @@ code, out = sternly(EXCL, "word", "Ledger")
 check("glossary-exclude: a value that is not a text or a list is an error of the config", code == 2
       and "glossary-exclude" in out, out)
 
+LEVEL_KEY = make_repo("levelkey", {".sternly.json": json.dumps({"rule-levels": {"contractions": "off"}})})
+code, out = sternly(LEVEL_KEY, "word", "show")
+check("rule-levels: a key that is not known is an error of the config", code == 2
+      and '"rule-levels": "contractions" is not a type of finding' in out
+      and 'The nearest known key is "contraction"' in out and "The types of finding: " in out, out)
+
 code, out = sternly(tmp, "word", "show")
 check("word: outside a repo it uses the dictionary only", code == 0 and "show: approved" in out, out)
 
