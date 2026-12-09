@@ -544,6 +544,11 @@ text = (HOOKS / "pre-commit").read_text() + (HOOKS / "commit-msg").read_text()
 report("/old/" not in text and text.count(ME) == 2 and text.count("echo mine\n") == 2 and text.count("guard.py") == 2,
        "git hook: after the plugin moved, each hook file has the new path one time, and keeps the line of the user", repr(text))
 by_hand("install after the replacement changes nothing", ["install-git-hook"], MSG, 0, ["has the STErnly line already"])
+INDENT = '#!/bin/sh\nif true; then\n\tpython3 "/old/0.2.0/sternly/guard.py" git-pre-commit || exit 1\nfi\n'
+(HOOKS / "pre-commit").write_text(INDENT)
+by_hand("install replaces an old line that has an indent", ["install-git-hook"], MSG, 0, [f"replaced the STErnly line of {HOOKS / 'pre-commit'}"])
+report((HOOKS / "pre-commit").read_text() == INDENT.replace("/old/0.2.0/sternly/guard.py", ME),
+       "git hook: the new line keeps the indent", repr((HOOKS / "pre-commit").read_text()))
 (HOOKS / "commit-msg").write_text("#!/bin/sh\necho mine\n")
 by_hand("install does not change a hook file that has no STErnly line", ["install-git-hook"], MSG, 0,
         ["commit-msg is there already and was not changed. Add this line to it:", f'python3 "{ME}" git-commit-msg "$1" || exit 1'])

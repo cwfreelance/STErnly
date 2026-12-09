@@ -1344,14 +1344,15 @@ def git_hook(name, args):
             print(f"wrote {f}")
             continue
         # A line that this command wrote, with the path that the plugin had at that time.
-        own = re.compile(r'python3 "[^"]*guard\.py" ' + re.escape(work) + r" \|\| exit 1")
+        own = re.compile(r'([ \t]*)python3 "[^"]*guard\.py" ' + re.escape(work) + r" \|\| exit 1")
         text, kept, n = f.read_text(errors="surrogateescape"), [], 0
         for l in text.split("\n"):
-            if own.fullmatch(l):
+            m = own.fullmatch(l)
+            if m:
                 n += 1
                 if n > 1:
                     continue
-                l = line
+                l = m.group(1) + line
             kept.append(l)
         if "\n".join(kept) != text:
             f.write_text("\n".join(kept), errors="surrogateescape")
