@@ -296,6 +296,34 @@ check("init: with no dictionary it writes the config and only the header", code 
       and all(l.startswith("#") for l in terms.splitlines()), terms)
 check("init: with no dictionary it says how to make it", "sternly build-dictionary <PDF>" in out, out)
 
+# A relative "dictionary" starts at the main worktree, as for the hook. Only the main worktree has the file.
+WT_MAIN = fresh("wtmain", {".sternly.json": json.dumps({"dictionary": "local/dictionary.json"}), ".gitignore": "local/\n"})
+subprocess.run(["git", "-C", str(WT_MAIN)] + GIT + ["commit", "-q", "-m", "x"], check=True)
+(WT_MAIN / "local").mkdir()
+shutil.copy(str(DICT), str(WT_MAIN / "local" / "dictionary.json"))
+(tmp / "home").mkdir(exist_ok=True)
+shutil.copy(str(DICT), str(tmp / "home" / "dictionary.json"))
+LINKED = tmp / "wtlinked"
+subprocess.run(["git", "-C", str(WT_MAIN), "worktree", "add", "-q", str(LINKED)], check=True, capture_output=True)
+for where in (WT_MAIN, LINKED):
+    for value, kind in (("local/dictionary.json", "a relative path"), (str(DICT), "an absolute path"),
+                        ("~/dictionary.json", "a path with ~"), (None, "no dictionary key")):
+        (where / ".sternly.json").write_text(json.dumps({} if value is None else {"dictionary": value}))
+        code, out = sternly(where, "init", "--dry-run", env=ENV if value is None else NO_DICT)
+        check(f"init: in the {'main' if where == WT_MAIN else 'linked'} worktree it finds the dictionary that "
+              f"the hook finds: {kind}", code == 0 and "# Kubernetes\t" in out and "no dictionary" not in out, out)
+    (where / ".sternly.json").write_text(json.dumps({"dictionary": "local/dictionary.json"}))
+code, out = sternly(LINKED, "init", env=NO_DICT)
+terms = (LINKED / "docs/ste-terms.tsv").read_text() if (LINKED / "docs/ste-terms.tsv").is_file() else ""
+check("init: in a linked worktree, a relative dictionary path starts at the main worktree", code == 0
+      and "# Kubernetes\t" in terms and "no dictionary" not in out
+      and sternly(LINKED, "word", "show", env=NO_DICT)[0] == 0, out)
+
+BAD_CONFIG = fresh("badconfig", {".sternly.json": json.dumps({"level": "loose"})})
+code, out = sternly(BAD_CONFIG, "init")
+check("init: a config that is not correct gives exit code 2 and writes nothing", code == 2
+      and "not correct" in out and '"level"' in out and not (BAD_CONFIG / "docs/ste-terms.tsv").exists(), out)
+
 check("init: with folders that have Markdown, it does not say that the hook checks no file",
       "checks no Markdown file" not in sternly(fresh("withfolders"), "init")[1])
 
