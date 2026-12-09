@@ -40,15 +40,15 @@ You do each step in Claude Code. Requires macOS or Linux, Python 3.9 or later as
 
    Claude does the work, and you make the decisions:
 
-   - Claude finds the PDF in `Downloads`, `Desktop`, or `Documents`, and makes the dictionary. You tell Claude if the file is correct, or give its path.
+   - Claude makes the dictionary when your computer has none. It finds the PDF in `Downloads`, `Desktop`, or `Documents`. You tell Claude if the file is correct, or give its path.
    - You tell Claude which Markdown files the hook checks, what an error does, and how strict the check is. If the repo has a glossary file, you tell Claude if it gives technical names.
    - Claude writes `.sternly.json` and a term list, `docs/ste-terms.tsv`. It replaces no file that is there.
    - Claude proposes the technical names of your project for the term list. It adds only the names that you accept.
    - Claude offers to commit the files, and to add the same check to commits from [a terminal](#in-a-terminal).
 
-The hook does nothing in a repo that has no `.sternly.json`. To add a repo, type `/sternly:setup` in that repo. If the repo has a `.sternly.json` from a different person, setup keeps it. It makes the dictionary when your computer has none, and changes in the config only what you tell it to change.
+The hook does nothing in a repo that has no `.sternly.json`: type `/sternly:setup` in each repo that you add. If the repo has a `.sternly.json` from a different person, setup keeps it, and changes in it only what you tell it to change.
 
-The dictionary goes to `~/.local/share/sternly/dictionary.json` (or `$XDG_DATA_HOME/sternly/`). One dictionary is sufficient for all the repos on the computer. Do not commit it and do not give it to other persons. The first time, STErnly can use a network connection to get the library that reads the PDF. It installs nothing in your Python.
+The dictionary goes to `~/.local/share/sternly/dictionary.json` (or `$XDG_DATA_HOME/sternly/`). One dictionary is sufficient for all the repos on the computer. Do not commit it and do not give it to other persons. To read the PDF, STErnly can get a library from the network for that one run. It installs nothing in your Python.
 
 ## What the hook does
 
@@ -154,14 +154,11 @@ With the plugin, `sternly` is on the `PATH` of the Bash tool of Claude Code. In 
 | `sternly lint FILE.md` | Checks Markdown files with the config of the repo. `--brief` gives only the findings, `--json` gives JSON, and `--base OLD.md` gives only the errors that the new file adds. |
 | `sternly word WORD` | Tells if a word is approved, and gives the approved alternatives if it is not. Claude can ask before it writes. |
 | `sternly check KIND FILE` | Tells if the hook lets `gh` send the text. The kinds are `pr-body`, `issue-body`, `comment`, and `closing`. |
-| `sternly init` | Writes the config and the term list. `--dry-run` writes nothing. `--files`, `--mode`, `--level`, and `--glossary` give the values of the config. |
 | `sternly categories` | Prints the categories of technical nouns and technical verbs of the standard, for the term list. |
-| `sternly install-git-hook` | Writes the two git hooks. |
-| `sternly build-dictionary PDF` | Makes the dictionary. |
 
 Each finding gives the line, the rule of the standard, and a severity. An `error` breaks a rule. A `check` is for a person to decide, for example a passive verb. The exit code of `lint` is 0 for no error, 1 for one error or more, and 2 for incorrect input or an incorrect config.
 
-On the command line of `sternly lint`, `--terms`, `--glossary`, or `--dictionary` replaces each term list, the glossary, and the dictionary of the config. `--level` or `--rule KEY=LEVEL` replaces the `level` and the `rule-levels` of the config. `sternly --help` tells more about each command.
+On the command line of `sternly lint`, `--terms`, `--glossary`, or `--dictionary` replaces each term list, the glossary, and the dictionary of the config. `--level` or `--rule KEY=LEVEL` replaces the `level` and the `rule-levels` of the config. `sternly --help` tells more about each command. The commands of the setup are below.
 
 ## In a terminal
 
@@ -172,9 +169,9 @@ git clone https://github.com/cwfreelance/STErnly
 STErnly/bin/sternly build-dictionary /path/to/ASD-STE100_ISSUE9.pdf
 ```
 
-- **`sternly build-dictionary PDF`** reads the page layout of Issue 9, and does not work with a different issue. It prints `4 parse problems`: they are normal for Issue 9, and the four entries are in the dictionary. Only this command uses [PyMuPDF](https://pymupdf.readthedocs.io). When your Python does not have it, [uv](https://docs.astral.sh/uv/) gets it for this one run. With no `uv` on the `PATH`, a virtual environment in a temporary folder gets it.
-- **`sternly init`**, at the top level of a repo, writes `.sternly.json` when the repo has none. It adds each folder that has Markdown to `files`, in the mode `report`. The hook checks no Markdown file that `files` does not name.
-- **The term list of `sternly init`** is the first file of `terms` in the config, and a new config names `docs/ste-terms.tsv`. When the file is not there, `init` writes it. The file has the words of your Markdown files that are not in the dictionary, most frequent first, each as a comment line. Remove the `# ` from each word that is a technical name of your project. When the file is there, `init` does not change it: it prints those lines for you to copy.
+- **`sternly build-dictionary PDF`** makes the dictionary. It prints `4 parse problems`: they are normal for Issue 9, and the four entries are in the dictionary. Only this command uses [PyMuPDF](https://pymupdf.readthedocs.io). When your Python does not have it, [uv](https://docs.astral.sh/uv/) gets it. With no `uv` on the `PATH`, a virtual environment in a temporary folder gets it.
+- **`sternly init`**, at the top level of a repo, writes `.sternly.json` when the repo has none. It adds each folder that has Markdown to `files`, in the mode `report`. `--files`, `--mode`, `--level`, and `--glossary` give different values. `--dry-run` writes nothing.
+- **The term list of `sternly init`** is the first file of `terms` (`docs/ste-terms.tsv` in a new config). When the file is not there, `init` writes it. The file has the words of your Markdown files that are not in the dictionary, most frequent first, each as a comment line. Remove the `# ` from each technical name of your project. When the file is there, `init` does not change it: it prints those lines for you to copy.
 - **`sternly install-git-hook`** writes the `pre-commit` and `commit-msg` hooks of the repo, which do the same checks for a commit from your terminal. It does not change a hook file of yours: it prints the line to add. The line has the path of the plugin. After an update moves the plugin, do the command again: it replaces its line.
 
 ## Limits
@@ -186,13 +183,13 @@ STErnly/bin/sternly build-dictionary /path/to/ASD-STE100_ISSUE9.pdf
 
 ## Development
 
-STErnly is Python 3.9 or later, with only the standard library. Run the tests:
+STErnly uses only the standard library of Python. Run the tests:
 
 ```sh
 python3 tests/run_tests.py && python3 tests/test_levels.py && python3 tests/test_cli.py
 ```
 
-The tests need only git and Python. They use a very small test dictionary and a `gh` that reads from a file. They send nothing to GitHub. CI runs the three test files on Python 3.9 and 3.13 on every pull request.
+The tests need only git and Python. They use a very small test dictionary and a `gh` that reads from a file, and send nothing to GitHub. CI runs them on Python 3.9 and 3.13 on every pull request.
 
 ```text
 bin/sternly               the command line
@@ -216,7 +213,7 @@ assets/logo/              the logo
 
 ## Contributing
 
-Bug reports, ideas, and pull requests are welcome. Found a bug? [Open an issue](https://github.com/cwfreelance/STErnly/issues/new). Do not put text of the standard in an issue or a pull request.
+Bug reports, ideas, and pull requests are welcome: [open an issue](https://github.com/cwfreelance/STErnly/issues/new). Do not put text of the standard in an issue or a pull request.
 
 ## Credits
 
