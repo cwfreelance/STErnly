@@ -1,22 +1,75 @@
 ---
 name: setup
-description: Set up STErnly in this repo. Claude reads the Markdown files, asks which of them the hook must check, and writes .sternly.json and a term list.
+description: Set up STErnly on this computer and in this repo. Claude makes the dictionary from your PDF of the standard when it is not there, asks which Markdown files the hook must check, writes .sternly.json and a term list, and offers the commit and the git hooks.
 disable-model-invocation: true
 ---
 
-# Set up STErnly in a repo
+# Set up STErnly
 
 Work at the top level of the git repo. A step is complete when its "Done when" line is true. If `sternly` is not on the `PATH`, use `${CLAUDE_PLUGIN_ROOT}/bin/sternly`.
 
-## 1. Make sure that setup can run
+## 1. Examine the computer and the repo
 
 - `git rev-parse --show-toplevel` gives the current directory.
-- `sternly word test` exits with 0 or 1. Exit code 2 means that the dictionary is missing. Only the user has the PDF of the standard: tell the user to do step 2 of "Get started" in the README of STErnly, and stop.
-- The repo has no `.sternly.json`. If it has one, setup writes over nothing: show the file to the user, ask what to change, change only that in the file, run `sternly word test` to make sure that the config is correct (exit code 2 means that it is not), and stop.
+- Run `sternly word test`. Read the exit code and the output:
+  - 0 or 1: the dictionary is there.
+  - 2, and the output starts with `sternly: the dictionary is not there (<path>)`: the dictionary is missing. Keep the path for step 2.
+  - 2, and a different output: the config, or a file that it names, is not correct.
+- Look for `.sternly.json` at the top level of the repo.
 
-Done when: the dictionary is there and the repo has no `.sternly.json`.
+Then go on:
 
-## 2. Survey the repo
+- Dictionary missing: do step 2 first.
+- The repo has a `.sternly.json`: do step 3, then step 8.
+- The repo has no `.sternly.json`: do steps 4 to 8.
+
+Done when: you know which of the three results `sternly word test` gave, and if the repo has a `.sternly.json`.
+
+## 2. Make the dictionary
+
+Do this step only when the dictionary is missing. The dictionary comes from the PDF of ASD-STE100 Issue 9, and only the user can get that PDF.
+
+1. Look for the PDF:
+
+   ```sh
+   find ~/Downloads ~/Desktop ~/Documents -maxdepth 3 -iname '*ste*100*.pdf' 2>/dev/null
+   ```
+
+   Each output line is a path. The exit code is 1 when one of the folders is not there: the output is correct all the same.
+2. Ask the user which file is the PDF of Issue 9, with the question tool when you have one. Offer each path of the output, put first a path that has `9` in its file name, and offer "I do not have the PDF". The user can also type a different path. When the output is empty, tell the user that you found no PDF, and ask for its path.
+3. When the user has no PDF, tell the user:
+   - Get ASD-STE100 Issue 9 from https://www.asd-ste100.org/STE_downloads.html. ASD sends it free of charge after you complete a form.
+   - Only Issue 9 works. A different issue has a different page layout.
+   - Tell me when the file is on this computer.
+
+   Then wait for the answer of the user. When the user tells you that the file is there, do this step again from sub-step 1.
+4. Run the command with the path of the PDF, and with the path in the message of `sternly word test`:
+
+   ```sh
+   sternly build-dictionary '<PDF>' --out '<path>'
+   ```
+
+   It takes less than a minute. When Python has no `pymupdf`, the first output line tells that uv or a virtual environment gets it for this one run. This can need a network connection, and it installs nothing in the Python of the user.
+5. Read the result:
+   - Exit code 0, a line `wrote <path>`, and the line `4 parse problems`: correct. The 4 parse problems are normal for Issue 9, and their entries are in the dictionary.
+   - `Failed to open file`, `this file is not Issue 9, or it is not complete`, or `table header not found`: the file is not the PDF of Issue 9. Tell the user, and do this step again from sub-step 2.
+   - `did not get pymupdf` or `did not make a virtual environment`: show the message to the user. It tells the cause and what to do. Stop.
+   - A different error: show the output to the user, and stop.
+6. Run `sternly word test` again.
+
+Done when: `sternly word test` exits with 0 or 1, or with 2 and a message that is not about the dictionary.
+
+## 3. A repo that has a config
+
+Setup writes over nothing. A colleague can have done the setup, and only the dictionary was missing on this computer.
+
+- Show `.sternly.json` to the user and ask what to change. Change only that in the file. "Nothing" is a correct answer.
+- Run `sternly word test` to make sure that the config is correct. Exit code 2 with a message that is not about the dictionary means that the config is not correct: show the message to the user, and ask what to change.
+- When the message is about the dictionary, do step 2.
+
+Done when: `sternly word test` exits with 0 or 1. Then do step 8.
+
+## 4. Survey the repo
 
 Read only. Run `git ls-files '*.md'` and make three lists:
 
@@ -24,11 +77,11 @@ Read only. Run `git ls-files '*.md'` and make three lists:
 - the Markdown files at the top level
 - the glossary files: `GLOSSARY.md`, `CONTEXT.md`, or a file with `glossary` in its name, when the file defines terms in bold (`**Term**`). Read the file to make sure. For each glossary file, list the bold texts that are not terms: the file gives no definition for them, for example a word that is bold for emphasis.
 
-The survey has only the files that git tracks. When it has no Markdown file, tell the user, and in step 3 offer `docs/**/*.md` and `**/*.md` for the files that come later.
+The survey has only the files that git tracks. When it has no Markdown file, tell the user, and in step 5 offer `docs/**/*.md` and `**/*.md` for the files that come later.
 
 Done when: you can name each folder, each top-level file, and each glossary file, or you know that the repo has none.
 
-## 3. Ask the user
+## 5. Ask the user
 
 Ask the questions in one round, with the question tool when you have one. Put your recommendation first and give the cause in a few words.
 
@@ -44,7 +97,7 @@ Ask the questions in one round, with the question tool when you have one. Put yo
 
 Done when: the user gave an answer to each question.
 
-## 4. Write the config
+## 6. Write the config
 
 Show the user the command, then run it:
 
@@ -59,7 +112,7 @@ sternly init --files '<glob>' --mode <mode> --level <level> --glossary <file> --
 
 Done when: the output has "Wrote .sternly.json" and "Wrote docs/ste-terms.tsv".
 
-## 5. Propose the term list
+## 7. Propose the term list
 
 `docs/ste-terms.tsv` has the candidates: the words of the Markdown files that are not in the dictionary. Each candidate is a comment line with its number of uses and the first place where it occurs. Put each candidate in one group:
 
@@ -78,13 +131,24 @@ Show the names and the nouns of the field as two tables (term, category, note) a
 
 Done when: each candidate line is approved by the user, deleted, or a comment, and `sternly word test` exits with 0 or 1. Exit code 2 means that the config or the term list is not correct.
 
-## 6. Report
+## 8. Report, and offer the next steps
 
 When the hook checks files that are there, run `sternly lint <files> --brief` on them. Tell the user:
 
 - the files that the hook checks, the mode, the level, the glossary files, and the bold texts that `glossary-exclude` has
 - the number of approved terms, and the words of the group "Not sure"
 - the number of errors in the checked files at this time, or that no checked file is there. The errors can stay: the hook stops only an error that a change adds.
-- the next step: commit `.sternly.json` and `docs/ste-terms.tsv`
 
-The commit and the correction of old text are for the user to request.
+After step 3, the report has only the first item and the errors.
+
+Then ask one question, with the question tool when you have one. The user can accept each option, all, or none:
+
+- **Commit the setup.** Offer it when setup wrote or changed a file: name the files and the current branch.
+- **Write the git hooks.** `sternly install-git-hook` writes the `pre-commit` and `commit-msg` hooks of this clone, so that a commit from a terminal gets the same check as a commit of Claude. The hooks stop a commit only for a file in `block` mode, and for the commit message when the config has `"commit-messages": true`. Recommend it when the config has one of the two.
+
+Do only what the user accepted:
+
+- Commit: run `git add <files>`, then `git commit -m "Set up STErnly" -- <files>`. The file names after `--` keep the other staged changes out of the commit. When a hook stops the commit, show its message to the user.
+- Git hooks: run `sternly install-git-hook`. For each hook it prints `wrote <path>`, `<path> has the STErnly line already`, or `<path> is there already and was not changed` with a line to add. Tell the user the result. Add a line to a hook file that is there only when the user tells you to.
+
+Done when: you told the user the report and did each next step that the user accepted. The correction of old text is for the user to request.

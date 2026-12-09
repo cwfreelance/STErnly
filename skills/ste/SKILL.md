@@ -40,5 +40,7 @@ The repo has a `.sternly.json` file. A hook checks each PR body, issue, and comm
 - A `check` is not an error. Examine it, but it does not stop the command.
 - When the record is too long, make it shorter. Remove repeated text and put the details in a linked file.
 - When the hook cannot read the body, write the body to a file and use `--body-file`.
-- When the message says that the dictionary is missing or the config is not correct, stop and tell the user. Do not try to go around the hook.
+- When a message of the hook or of `sternly` says that the dictionary is not there, stop. Tell the user to type `/sternly:setup`: that skill makes the dictionary from the PDF of the standard. Only the user can start it.
+- When the message says that the config is not correct, stop and tell the user.
+- In these two cases, do not try to go around the hook.
 - If `sternly` is not on the `PATH`, use `${CLAUDE_PLUGIN_ROOT}/bin/sternly`.
