@@ -271,15 +271,64 @@ check("init: it says when the config does not name the term list", 'does not nam
 OLD_TERMS = "Kubernetes\tTN rule 1.5 category 19\tcontainer system\n"
 OWN_TERMS = fresh("ownterms", {".sternly.json": json.dumps({"terms": ["terms.tsv"]}), "terms.tsv": OLD_TERMS})
 code, out = sternly(OWN_TERMS, "init")
-terms = (OWN_TERMS / "docs/ste-terms.tsv").read_text() if (OWN_TERMS / "docs/ste-terms.tsv").is_file() else ""
-check("init: a term of a term list of the config is not a candidate", code == 0 and "Kubernetes" not in terms
-      and "# frobnicator\t" in terms, terms)
+rows = [l.strip() for l in out.splitlines() if "category ?" in l]
+check("init: a term of a term list of the config is not a candidate", code == 0 and rows
+      and not any("Kubernetes" in r for r in rows) and "# frobnicator\t" in out, out)
+check("init: the term list of the config is there: it keeps it, writes no second one, and prints the candidates",
+      (OWN_TERMS / "terms.tsv").read_text() == OLD_TERMS and not (OWN_TERMS / "docs/ste-terms.tsv").exists()
+      and "Did not touch terms.tsv: it is there." in out
+      and "  # frobnicator\tTN rule 1.5 category ?\t1 use, first: docs/guide.md:3\n" in out, out)
+check("init: the next steps name the term list of the config, and not docs/ste-terms.tsv",
+      "docs/ste-terms.tsv" not in out and "candidates above to terms.tsv" in out and "Open " not in out
+      and "Commit .sternly.json and terms.tsv." in out, out)
+
+NAMED = fresh("named", {".sternly.json": json.dumps({"terms": ["lists/terms.tsv"]})})
+code, out = sternly(NAMED, "init")
+terms = (NAMED / "lists/terms.tsv").read_text() if (NAMED / "lists/terms.tsv").is_file() else ""
+check("init: the term list of the config is not there: it writes it with the candidates, and no second one", code == 0
+      and terms.startswith("# The term list of STErnly") and "# Kubernetes\t" in terms
+      and not (NAMED / "docs/ste-terms.tsv").exists() and "Wrote lists/terms.tsv (" in out, out)
+check("init: the next steps name the term list that it wrote", "docs/ste-terms.tsv" not in out
+      and "Open lists/terms.tsv." in out and "Commit .sternly.json and lists/terms.tsv." in out, out)
+NAMED_NO_DICT = fresh("namednodict", {".sternly.json": json.dumps({"terms": ["terms.tsv"]})})
+code, out = sternly(NAMED_NO_DICT, "init", env=NO_DICT)
+check("init: with no dictionary, the next steps name the term list of the config", code == 0
+      and (NAMED_NO_DICT / "terms.tsv").is_file() and "docs/ste-terms.tsv" not in out
+      and "Then remove terms.tsv and run sternly init again" in out, out)
+code, out = sternly(OWN_TERMS, "init", env=NO_DICT)
+check("init: with no dictionary and the term list of the config there, it says to run init again", code == 0
+      and "category ?" not in out and "Then run sternly init again to get the candidates." in out
+      and "Then remove" not in out, out)
+
+TWO = fresh("two", {".sternly.json": json.dumps({"terms": ["first.tsv", "second.tsv"]}), "second.tsv": OLD_TERMS})
+code, out = sternly(TWO, "init")
+terms = (TWO / "first.tsv").read_text() if (TWO / "first.tsv").is_file() else ""
+check("init: with two term lists, it writes the first, and a term of the second is not a candidate", code == 0
+      and "# frobnicator\t" in terms and "Kubernetes" not in terms and (TWO / "second.tsv").read_text() == OLD_TERMS
+      and not (TWO / "docs/ste-terms.tsv").exists() and "Commit .sternly.json and first.tsv." in out, out)
+(TWO / "first.tsv").write_text("frobnicator\tTN rule 1.5 category 19\ta test tool\n")
+code, out = sternly(TWO, "init")
+rows = [l.strip() for l in out.splitlines() if "category ?" in l]
+check("init: with two term lists that are there, a candidate is in neither of them", code == 0 and rows
+      and not any("Kubernetes" in r or "frobnicator" in r for r in rows) and not (TWO / "docs/ste-terms.tsv").exists()
+      and "candidates above to first.tsv" in out, out)
+
+for name, extra in (("drynamed", {}), ("drynamedthere", {"terms.tsv": OLD_TERMS})):
+    D = fresh(name, dict(extra, **{".sternly.json": json.dumps({"terms": ["terms.tsv"]})}))
+    before = tree(D)
+    code, out = sternly(D, "init", "--dry-run")
+    check(f"init --dry-run with the term list of the config {'there' if extra else 'not there'} writes nothing",
+          code == 0 and tree(D) == before and "# frobnicator\t" in out and "docs/ste-terms.tsv" not in out
+          and ("It would write terms.tsv" not in out if extra else "It would write terms.tsv" in out)
+          and (not extra or (D / "terms.tsv").read_text() == OLD_TERMS), out)
 
 HAS_TERMS = fresh("hasterms", {"docs/ste-terms.tsv": OLD_TERMS})
 code, out = sternly(HAS_TERMS, "init")
 check("init: a repo with a term list keeps it", code == 0
       and (HAS_TERMS / "docs/ste-terms.tsv").read_text() == OLD_TERMS
       and "Did not touch docs/ste-terms.tsv" in out and (HAS_TERMS / ".sternly.json").is_file(), out)
+check("init: the new config names the term list that is there, so it prints the candidates", "# frobnicator\t" in out
+      and "Kubernetes\tTN rule 1.5 category ?" not in out and "Commit .sternly.json and docs/ste-terms.tsv." in out, out)
 
 DRY = fresh("dry")
 before = tree(DRY)
