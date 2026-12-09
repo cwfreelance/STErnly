@@ -10,9 +10,11 @@ import json
 import os
 import pathlib
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -577,6 +579,23 @@ code, out, left = build(NO_UV, PYTHONPATH=f"{FAKE}{os.pathsep}{NO_VENV}")
 check("build-dictionary: when Python cannot make a virtual environment, it tells the cause and what to do",
       code == 1 and "did not make a virtual environment" in out and "Install uv" in out and left == [],
       f"{left}\n{out}")
+
+# A timeout of the Bash tool of Claude Code sends SIGTERM. The signal comes while Python makes the virtual environment.
+TERM_TMP = pathlib.Path(tempfile.mkdtemp(dir=str(BD)))
+p = subprocess.Popen([sys.executable, str(SCRIPT), str(PDF), "--out", str(OUT)], cwd=str(BD),
+                     env=dict(ENV, PATH=str(NO_UV), TMPDIR=str(TERM_TMP), PIP_NO_INDEX="1", PYTHONPATH=str(FAKE)),
+                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+for _ in range(300):
+    if p.poll() is not None or list(TERM_TMP.iterdir()):
+        break
+    time.sleep(0.1)
+found = [f.name for f in TERM_TMP.iterdir()]
+p.send_signal(signal.SIGTERM)
+out = p.communicate()[0]
+time.sleep(1)       # a process that the signal did not stop can write to the folder again
+left = sorted(f.name for f in TERM_TMP.iterdir())
+check("build-dictionary: SIGTERM stops the run, and the temporary folder goes away", p.returncode == 143
+      and len(found) == 1 and found[0].startswith("sternly-pymupdf-") and left == [], f"{p.returncode} {found} {left}\n{out}")
 
 shutil.rmtree(tmp)
 print(f"\n{total - failed} of {total} tests passed")
