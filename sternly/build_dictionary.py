@@ -545,7 +545,7 @@ def call_group(cmd, **kw):
 
 
 def stop(signum, frame):
-    """SIGTERM becomes an exit, so that the `finally` of run_with_pymupdf removes the temporary folder."""
+    """SIGTERM becomes an exit. Thus the `finally` of run_with_pymupdf removes the temporary folder."""
     sys.exit(128 + signum)
 
 

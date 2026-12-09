@@ -533,12 +533,12 @@ def by_hand(name, args, cwd, want_code, needles=()):
 by_hand("install writes two hooks", ["install-git-hook"], MSG, 0, ["hooks/pre-commit", "hooks/commit-msg", "wrote"])
 by_hand("install a second time changes nothing", ["install-git-hook"], MSG, 0, ["has the STErnly line already"])
 by_hand("install in a repo with no config", ["install-git-hook"], NO_CFG, 1, ["not in a git repo that has a .sternly.json"])
-# An update of the plugin moved it: the hook files have the path of the old plugin, and a line of the user.
+# An update moved the plugin: the hook files have the path that the plugin had before, and a line of the user.
 ME = str(ROOT / "sternly" / "guard.py")
 HOOKS = pathlib.Path(MSG) / ".git" / "hooks"
 for hook in ("pre-commit", "commit-msg"):
     (HOOKS / hook).write_text((HOOKS / hook).read_text().replace(ME, "/old/0.2.0/sternly/guard.py") + "echo mine\n")
-by_hand("install after the plugin moved replaces the old line", ["install-git-hook"], MSG, 0,
+by_hand("install after the plugin moved replaces its line", ["install-git-hook"], MSG, 0,
         [f"replaced the STErnly line of {HOOKS / 'pre-commit'}", f"replaced the STErnly line of {HOOKS / 'commit-msg'}"])
 text = (HOOKS / "pre-commit").read_text() + (HOOKS / "commit-msg").read_text()
 report("/old/" not in text and text.count(ME) == 2 and text.count("echo mine\n") == 2 and text.count("guard.py") == 2,
@@ -546,7 +546,7 @@ report("/old/" not in text and text.count(ME) == 2 and text.count("echo mine\n")
 by_hand("install after the replacement changes nothing", ["install-git-hook"], MSG, 0, ["has the STErnly line already"])
 INDENT = '#!/bin/sh\nif true; then\n\tpython3 "/old/0.2.0/sternly/guard.py" git-pre-commit || exit 1\nfi\n'
 (HOOKS / "pre-commit").write_text(INDENT)
-by_hand("install replaces an old line that has an indent", ["install-git-hook"], MSG, 0, [f"replaced the STErnly line of {HOOKS / 'pre-commit'}"])
+by_hand("install replaces its line when the line has an indent", ["install-git-hook"], MSG, 0, [f"replaced the STErnly line of {HOOKS / 'pre-commit'}"])
 report((HOOKS / "pre-commit").read_text() == INDENT.replace("/old/0.2.0/sternly/guard.py", ME),
        "git hook: the new line keeps the indent", repr((HOOKS / "pre-commit").read_text()))
 (HOOKS / "commit-msg").write_text("#!/bin/sh\necho mine\n")
