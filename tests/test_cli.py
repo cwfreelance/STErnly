@@ -334,13 +334,24 @@ code, out = sternly(TWO, "init")
 terms = (TWO / "first.tsv").read_text() if (TWO / "first.tsv").is_file() else ""
 check("init: with two term lists, it writes the first, and a term of the second is not a candidate", code == 0
       and "# frobnicator\t" in terms and "Kubernetes" not in terms and (TWO / "second.tsv").read_text() == OLD_TERMS
-      and not (TWO / "docs/ste-terms.tsv").exists() and "Commit .sternly.json and first.tsv." in out, out)
+      and not (TWO / "docs/ste-terms.tsv").exists() and "Commit .sternly.json and first.tsv." in out
+      and "names a file that is not there" not in out, out)
 (TWO / "first.tsv").write_text("frobnicator\tTN rule 1.5 category 19\ta test tool\n")
 code, out = sternly(TWO, "init")
 rows = [l.strip() for l in out.splitlines() if "category ?" in l]
 check("init: with two term lists that are there, a candidate is in neither of them", code == 0 and rows
       and not any("Kubernetes" in r or "frobnicator" in r for r in rows) and not (TWO / "docs/ste-terms.tsv").exists()
       and "candidates above to first.tsv" in out, out)
+
+# The hook stops each command while the config names a file that is not there. init writes only the first term list.
+NOT_THERE = '.sternly.json names a file that is not there (second.tsv, GLOSSARY.md). The hook stops each command'
+for dry in ([], ["--dry-run"]):
+    TWO_MISSING = fresh("twomissing" + "".join(dry), {".sternly.json": json.dumps(
+        {"terms": ["first.tsv", "second.tsv"], "glossary": ["GLOSSARY.md"]})})
+    code, out = sternly(TWO_MISSING, "init", *dry)
+    check(f"init{' --dry-run' if dry else ''}: the next steps name each other file of the config that is not there", code == 0
+          and (TWO_MISSING / "first.tsv").is_file() != bool(dry) and not (TWO_MISSING / "second.tsv").exists()
+          and NOT_THERE in out, out)
 
 for name, extra in (("drynamed", {}), ("drynamedthere", {"terms.tsv": OLD_TERMS})):
     D = fresh(name, dict(extra, **{".sternly.json": json.dumps({"terms": ["terms.tsv"]})}))

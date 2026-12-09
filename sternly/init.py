@@ -10,8 +10,9 @@ the term list is not there, init writes it with the candidates for technical nam
 word of the tracked Markdown files that the linter does not find in the dictionary. A word of a term
 list or a glossary of the config is not a candidate. Each candidate is a comment, so that a person
 must approve it. When the config names the term list and the file is there, init does not change the
-file. It prints the candidates as lines of a term list. It never writes over a file. --dry-run prints
-what it would write and writes nothing.
+file. It prints the candidates as lines of a term list. It never writes over a file. It writes no
+other file of "terms" or "glossary": when one of them is not there, the next steps name it. --dry-run
+prints what it would write and writes nothing.
 
 The options give the values of a new config. With none of them, "files" gets each folder that has
 a tracked Markdown file, in the mode report, and "glossary" gets GLOSSARY.md when it is there.
@@ -239,6 +240,10 @@ def main(argv):
             steps.append(f"Then remove {target} and run sternly init again to get the candidates.")
         elif terms:
             steps.append("Then run sternly init again to get the candidates.")
+    missing = [x for x in terms + glossaries if x != target and not (top / x).is_file()]
+    if missing:     # init writes only the first term list
+        steps.append(f"{CONFIG} names a file that is not there ({', '.join(missing)}). The hook stops each command "
+                     f"while the file is not there. Make the file, or remove its name from {CONFIG}.")
     if not terms:
         steps.append(f'{CONFIG} does not name {TERMS} in "terms". Add it.')
     if not cfg.get("files"):
