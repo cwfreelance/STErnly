@@ -14,7 +14,8 @@
 
 lint               Check Markdown against ASD-STE100. In a git repo that has a .sternly.json, it uses
                    the term lists, the glossary, and the dictionary of that config when the command
-                   line gives none of them.
+                   line gives none of them. It uses the level and the rule-levels of that config when
+                   the command line gives no --level and no --rule.
 check              Tell if the hook lets `gh` send this text as a record of the repo.
 word               Tell if each word is approved, not approved (with the alternatives), claimed in
                    the term list or the glossary, or not in the dictionary. Put a phrase in quotes.
@@ -45,21 +46,21 @@ def main():
     cmd, rest = args[0], args[1:]
     if cmd == "lint":
         script = "ste_lint.py"
-        if not any(a.split("=")[0] in ("--terms", "--allow", "--glossary", "--dictionary") for a in rest):
-            sys.path.insert(0, str(LIB))
-            import guard
-            repo = guard.repo_at(os.getcwd())
-            try:
-                rules = guard.rules_of(repo, repo.here) if repo else None
-            except guard.ConfigError as e:
-                sys.exit(f"sternly: the config is not correct. {e}")
-            if rules:
+        sys.path.insert(0, str(LIB))
+        import guard
+        repo = guard.repo_at(os.getcwd())
+        try:
+            rules = guard.rules_of(repo, repo.here) if repo else None
+        except guard.ConfigError as e:
+            sys.exit(f"sternly: the config is not correct. {e}")
+        if rules:
+            if not any(a.split("=")[0] in ("--terms", "--allow", "--glossary", "--dictionary") for a in rest):
                 for t in rules.terms:
                     rest += ["--terms", str(t)]
                 rest += rules.glossary_args()
                 rest += ["--dictionary", str(rules.dictionary)]
-                if not any(a.split("=")[0] in ("--level", "--rule") for a in rest):
-                    rest += rules.level_args()
+            if not any(a.split("=")[0] in ("--level", "--rule") for a in rest):
+                rest += rules.level_args()
     elif cmd == "check":
         script, rest = "guard.py", ["check"] + rest
     elif cmd in ("word", "init"):
