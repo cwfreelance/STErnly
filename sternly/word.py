@@ -26,7 +26,10 @@ import ste_lint as L  # noqa: E402
 def claim_sources(rules):
     """(path, Claims) for each term list and glossary of the config."""
     out = []
-    for path, load in [(p, L.load_allow) for p in rules.terms] + [(p, L.load_glossary) for p in rules.glossary]:
+    def glossary(c, path):
+        L.load_glossary(c, path, rules.glossary_exclude)
+
+    for path, load in [(p, L.load_allow) for p in rules.terms] + [(p, glossary) for p in rules.glossary]:
         if path.is_file():
             c = L.Claims()
             load(c, path)

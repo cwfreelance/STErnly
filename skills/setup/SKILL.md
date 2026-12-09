@@ -22,7 +22,7 @@ Read only. Run `git ls-files '*.md'` and make three lists:
 
 - each top-level folder that has Markdown files, with the number of files
 - the Markdown files at the top level
-- the glossary files: `GLOSSARY.md`, `CONTEXT.md`, or a file with `glossary` in its name, when the file defines terms in bold (`**Term**`). Read the file to make sure.
+- the glossary files: `GLOSSARY.md`, `CONTEXT.md`, or a file with `glossary` in its name, when the file defines terms in bold (`**Term**`). Read the file to make sure. For each glossary file, list the bold texts that are not terms: the file gives no definition for them, for example a word that is bold for emphasis.
 
 The survey has only the files that git tracks. When it has no Markdown file, tell the user, and in step 3 offer `docs/**/*.md` and `**/*.md` for the files that come later.
 
@@ -35,7 +35,12 @@ Ask the questions in one round, with the question tool when you have one. Put yo
 1. **Which Markdown files does the hook check?** Offer the folders and files of the survey as globs: `docs/**/*.md` for a folder, `*.md` for the top level, `**/*.md` for all. Recommend the documents that persons or agents read. Generated files, changelogs, and text from other projects stay out. "None" is a correct answer: the hook then checks only the `gh` records.
 2. **What does an error do?** `report`: the hook tells Claude after each edit. `block`: the hook also stops `git commit`. In the two modes, only an error that a change adds counts, so old text can stay. Recommend `report` for a first setup.
 3. **How strict is the check?** `standard`: a word that is not approved is an error. `lite`: such a word is only a check, and sentence length and grammar stay errors. `strict`: each name that is not in the dictionary must also be in the term list. Recommend `standard`.
-4. For each glossary file of the survey: **Is this file a glossary for the check?** Each bold term of four words or fewer in the file becomes a technical name, and the check always accepts it. This includes a word that is bold only for emphasis.
+4. For each glossary file of the survey: **Is this file a glossary for the check?** Each bold text of four words or fewer in the file becomes a technical name, and the check always accepts it. When the file has bold texts that are not terms, start the question with a warning that names them: the check would accept these words in each text. Then offer:
+   - Use the file, but not these texts. The config lists them in `glossary-exclude`. Recommend this.
+   - Use the file as it is.
+   - Do not use the file.
+
+   Tell the user that a bold word that comes into the file later becomes a term too, until it is in `glossary-exclude`.
 
 Done when: the user gave an answer to each question.
 
@@ -44,11 +49,12 @@ Done when: the user gave an answer to each question.
 Show the user the command, then run it:
 
 ```sh
-sternly init --files '<glob>' --mode <mode> --level <level> --glossary <file>
+sternly init --files '<glob>' --mode <mode> --level <level> --glossary <file> --glossary-exclude '<text>'
 ```
 
 - Give `--files` one time for each glob. For "None", give `--no-files` and no `--mode`.
 - Give `--glossary` one time for each file that the user accepted. When the user accepted none, give `--no-glossary`.
+- Give `--glossary-exclude` one time for each bold text that the user excluded.
 - `standard` is the default level, so the config has no `level` key for it.
 
 Done when: the output has "Wrote .sternly.json" and "Wrote docs/ste-terms.tsv".
@@ -76,7 +82,7 @@ Done when: each candidate line is approved by the user, deleted, or a comment, a
 
 When the hook checks files that are there, run `sternly lint <files> --brief` on them. Tell the user:
 
-- the files that the hook checks, the mode, the level, and the glossary files
+- the files that the hook checks, the mode, the level, the glossary files, and the bold texts that `glossary-exclude` has
 - the number of approved terms, and the words of the group "Not sure"
 - the number of errors in the checked files at this time, or that no checked file is there. The errors can stay: the hook stops only an error that a change adds.
 - the next step: commit `.sternly.json` and `docs/ste-terms.tsv`

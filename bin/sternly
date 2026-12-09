@@ -8,6 +8,7 @@
     sternly categories
     sternly init [--dry-run] [--files GLOB ...] [--no-files] [--mode block|report]
                  [--level strict|standard|lite] [--glossary FILE ...] [--no-glossary]
+                 [--glossary-exclude TEXT ...]
     sternly install-git-hook
     sternly build-dictionary PDF [--out PATH] [--page N]
 
@@ -55,8 +56,7 @@ def main():
             if rules:
                 for t in rules.terms:
                     rest += ["--terms", str(t)]
-                for g in rules.glossary:
-                    rest += ["--glossary", str(g)]
+                rest += rules.glossary_args()
                 rest += ["--dictionary", str(rules.dictionary)]
                 if not any(a.split("=")[0] in ("--level", "--rule") for a in rest):
                     rest += rules.level_args()

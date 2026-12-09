@@ -2,7 +2,7 @@
 
 Usage:
     python3 ste_lint.py FILE.md [MORE.md ...] [--terms TERMS.tsv] [--glossary GLOSSARY.md] [--json]
-    [--dictionary PATH] [--brief] [--base OLD.md] [--level strict|standard|lite] [--rule KEY=LEVEL]
+    [--glossary-exclude TEXT] [--dictionary PATH] [--brief] [--base OLD.md] [--level strict|standard|lite] [--rule KEY=LEVEL]
 
 --terms TERMS.tsv is your list of technical names, one on each line: term<TAB>category[<TAB>note].
 --glossary FILE.md claims each bold term of that file (four words at most) as a technical name.
@@ -410,13 +410,15 @@ class Claims:
         return 0, None
 
 
-def load_glossary(claims, path):
-    """Claim each bold term of a Markdown glossary (four words at most) as a company technical noun."""
+def load_glossary(claims, path, exclude=()):
+    """Claim each bold term of a Markdown glossary (four words at most) as a company technical noun.
+    A bold text of `exclude` (each mix of capital letters) is not a term: it is bold for emphasis."""
     path = pathlib.Path(path)
+    skip = {x.strip().lower() for x in exclude}
     n = 0
     for m in re.finditer(r"\*\*([^*]+?)\*\*", path.read_text()):
         term = m.group(1).strip().rstrip(":")
-        if term and len(term.split()) <= 4:
+        if term and len(term.split()) <= 4 and term.lower() not in skip:
             claims.add(term, "TN rule 1.5/1.8 (company term)", f"{path.name} bold term", "glossary")
             n += 1
     return n
@@ -1928,6 +1930,8 @@ def main(argv=None):
                     help="allow-list file of technical names: term<TAB>category[<TAB>note]")
     ap.add_argument("--glossary", action="append", default=[], metavar="GLOSSARY.md",
                     help="Markdown file whose bold terms are technical names")
+    ap.add_argument("--glossary-exclude", action="append", default=[], metavar="TEXT",
+                    help="a bold text of a glossary file that is not a technical name")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--dictionary", default=str(DICT_PATH))
     ap.add_argument("--brief", action="store_true",
@@ -1960,7 +1964,7 @@ def main(argv=None):
         if not pathlib.Path(f).is_file():
             print(f"{f}: not found", file=sys.stderr)
             return 2
-    n_gloss = sum(load_glossary(claims, g) for g in args.glossary)
+    n_gloss = sum(load_glossary(claims, g, args.glossary_exclude) for g in args.glossary)
     n_allow = sum(load_allow(claims, a) for a in args.allow)
     linter = Linter(lex, claims, make_levels(args.level, rules))
     reports = []

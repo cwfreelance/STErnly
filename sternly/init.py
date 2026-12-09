@@ -2,6 +2,7 @@
 
 Usage: sternly init [--dry-run] [--files GLOB ...] [--no-files] [--mode block|report]
                     [--level strict|standard|lite] [--glossary FILE ...] [--no-glossary]
+                    [--glossary-exclude TEXT ...]
 
 It writes .sternly.json when the repo has none, and the term list docs/ste-terms.tsv when it is not
 there. It never writes over a file. The term list gets the candidates for technical names: the words
@@ -16,6 +17,8 @@ a tracked Markdown file, in the mode report, and "glossary" gets GLOSSARY.md whe
 --level LEVEL     the "level" of the config.
 --glossary FILE   a glossary file for "glossary". Give it one time for each file.
 --no-glossary     no "glossary", also when GLOSSARY.md is there.
+--glossary-exclude TEXT   a bold text of a glossary file that is not a technical name, for
+                  "glossary-exclude". Give it one time for each text.
 
 Exit code 0 when it is done, 2 when the directory is not the top level of a git repo or an option
 is not correct.
@@ -67,6 +70,8 @@ def config_for(top, md, opts):
     glossaries = opts.glossary if opts.glossary is not None else [GLOSSARY] if (top / GLOSSARY).is_file() else []
     if glossaries:
         cfg["glossary"] = glossaries
+        if opts.glossary_exclude:
+            cfg["glossary-exclude"] = opts.glossary_exclude
     if opts.no_files:
         groups = []
     elif opts.files is not None:
@@ -81,14 +86,14 @@ def config_for(top, md, opts):
     return cfg
 
 
-def candidates(lex, top, md, glossaries, terms=()):
+def candidates(lex, top, md, glossaries, terms=(), exclude=()):
     """(word, uses, first place) for the words that the linter reports as not in the dictionary or
     as a probable proper noun. The most frequent first. A word that a glossary or a term list of
     the config has is not a candidate."""
     claims = L.Claims()
     for g in glossaries:
         if (top / g).is_file():
-            L.load_glossary(claims, top / g)
+            L.load_glossary(claims, top / g, exclude)
     for t in terms:
         if (top / t).is_file():
             try:
@@ -131,6 +136,7 @@ def main(argv):
     ap.add_argument("--level", choices=("strict", "standard", "lite"))
     ap.add_argument("--glossary", action="append", metavar="FILE")
     ap.add_argument("--no-glossary", action="store_true")
+    ap.add_argument("--glossary-exclude", action="append", metavar="TEXT")
     opts = ap.parse_args(argv)
     if opts.files and opts.no_files:
         ap.error("give --files or --no-files, not the two")
@@ -139,7 +145,8 @@ def main(argv):
     if opts.no_glossary:
         opts.glossary = []
     dry = opts.dry_run
-    given = sorted({a.split("=")[0] for a in argv} & {"--files", "--no-files", "--mode", "--level", "--glossary", "--no-glossary"})
+    given = sorted({a.split("=")[0] for a in argv} & {"--files", "--no-files", "--mode", "--level", "--glossary", "--no-glossary",
+                                                       "--glossary-exclude"})
     here = pathlib.Path(os.getcwd()).resolve()
     top = git_lines(here, "rev-parse", "--show-toplevel")
     if not top or pathlib.Path(top[0]).resolve() != here:
@@ -179,7 +186,9 @@ def main(argv):
     if (top / TERMS).exists():
         kept.append(TERMS)
     else:
-        rows = candidates(lex, top, md, glossaries, terms) if lex else []
+        exclude = cfg.get("glossary-exclude") or []
+        exclude = [exclude] if isinstance(exclude, str) else [x for x in exclude if isinstance(x, str)]
+        rows = candidates(lex, top, md, glossaries, terms, exclude) if lex else []
         note = f"{len(rows)} candidates" if lex else "only the header: no dictionary"
         writes.append((TERMS, term_list(rows), note))
 

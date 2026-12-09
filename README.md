@@ -112,6 +112,7 @@ Requires macOS or Linux, Python 3.9 or later as `python3`, `git`, and the `gh` C
 |---|---|---|
 | `terms` | no term list | Your term lists. Paths start at the top level of the repo. |
 | `glossary` | no glossary | Markdown files. Each bold term of four words or fewer is a technical name. |
+| `glossary-exclude` | none | Bold texts of the glossary files that are not technical names, for example a word that is bold for emphasis. |
 | `records.kinds` | all kinds | The kinds of `gh` text that the hook checks: `pr-body`, `issue-body`, `comment`. |
 | `records.limits` | no limit | The largest number of words for each kind. `sternly init` writes 300, 400, and 120. |
 | `records.titles` | `false` | Check the titles of PRs and issues. |

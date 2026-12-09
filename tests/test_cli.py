@@ -119,6 +119,25 @@ code, out = sternly(WORDS, "word", "musts")
 check("word: a form of a verb with no printed forms is a check, not an error", code == 0
       and "confirm the form" in out and "MUST (v)" in out, out)
 
+EXCL = make_repo("excl", {
+    ".sternly.json": json.dumps({"glossary": ["GLOSSARY.md"], "glossary-exclude": ["Frobnicator"]}),
+    "GLOSSARY.md": "**Ledger**: a list of records.\n\nThis is **frobnicator** text.\n",
+    "docs/a.md": "The Ledger shows the frobnicator.\n",
+})
+code, out = sternly(EXCL, "word", "Ledger", "frobnicator")
+check("glossary-exclude: word does not give the bold text as a claimed term", code == 1
+      and "Ledger: claimed in GLOSSARY.md" in out and "frobnicator: not in the dictionary" in out, out)
+code, out = sternly(EXCL, "lint", "docs/a.md", "--brief")
+check("glossary-exclude: lint reports the bold text and accepts the term", "“frobnicator” is not in the dictionary" in out
+      and "Ledger" not in out, out)
+(EXCL / "c.md").write_text("The Ledger shows the frobnicator now.\n")
+code, out = sternly(EXCL, "check", "comment", "c.md")
+check("glossary-exclude: the hook check reads it from the config", code == 1 and "“now”" in out and "not correct" not in out, out)
+(EXCL / ".sternly.json").write_text(json.dumps({"glossary": ["GLOSSARY.md"], "glossary-exclude": 3}))
+code, out = sternly(EXCL, "word", "Ledger")
+check("glossary-exclude: a value that is not a text or a list is an error of the config", code == 2
+      and "glossary-exclude" in out, out)
+
 code, out = sternly(tmp, "word", "show")
 check("word: outside a repo it uses the dictionary only", code == 0 and "show: approved" in out, out)
 
@@ -232,6 +251,17 @@ code, out = sternly(NOFILES, "init", "--no-files", "--level", "standard")
 cfg = json.loads((NOFILES / ".sternly.json").read_text())
 check("init --no-files: no files key and no level key for standard", code == 0 and "files" not in cfg
       and "level" not in cfg and "The hook checks no Markdown file" in out, f"{cfg}\n{out}")
+
+GEX = fresh("gex", {"CONTEXT.md": "**Ledger**: a test.\n\nThis is **Kubernetes** text.\n"})
+code, out = sternly(GEX, "init", "--glossary", "CONTEXT.md", "--glossary-exclude", "Kubernetes")
+cfg = json.loads((GEX / ".sternly.json").read_text()) if (GEX / ".sternly.json").is_file() else {}
+terms = (GEX / "docs/ste-terms.tsv").read_text() if (GEX / "docs/ste-terms.tsv").is_file() else ""
+check("init --glossary-exclude: the config has the text, and the text is a candidate", code == 0
+      and cfg.get("glossary-exclude") == ["Kubernetes"] and "# Kubernetes\t" in terms and "Ledger" not in terms, f"{cfg}\n{terms}")
+GEX2 = fresh("gex2")
+code, out = sternly(GEX2, "init", "--no-glossary", "--glossary-exclude", "x")
+check("init --glossary-exclude with no glossary: no glossary-exclude key", code == 0
+      and "glossary-exclude" not in json.loads((GEX2 / ".sternly.json").read_text()), out)
 
 NOGLOSS = fresh("nogloss", {"GLOSSARY.md": "**Ledger**: a test.\n"})
 code, out = sternly(NOGLOSS, "init", "--no-glossary")

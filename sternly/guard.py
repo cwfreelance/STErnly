@@ -231,6 +231,7 @@ class Rules:
         self.groups = [Group(g) for g in files]
         self.terms = [self.root / t for t in as_list(cfg.get("terms"), "terms")]
         self.glossary = [self.root / g for g in as_list(cfg.get("glossary"), "glossary")]
+        self.glossary_exclude = as_list(cfg.get("glossary-exclude"), "glossary-exclude")
         d = cfg.get("dictionary")
         if d is not None and not isinstance(d, str):
             raise ConfigError('"dictionary" must be a path')
@@ -240,6 +241,15 @@ class Rules:
             raise ConfigError('"level" must be "strict", "standard", or "lite"')
         if not isinstance(self.rule_levels, dict) or any(v not in ("error", "check", "off") for v in self.rule_levels.values()):
             raise ConfigError('"rule-levels" gives "error", "check", or "off" to a rule number or to a type of finding')
+
+    def glossary_args(self):
+        """The arguments that give the glossary files of the config to the checker."""
+        out = []
+        for g in self.glossary:
+            out += ["--glossary", str(g)]
+        for x in self.glossary_exclude:
+            out += ["--glossary-exclude", x]
+        return out
 
     def level_args(self):
         """The arguments that give the levels of the config to the checker."""
@@ -338,9 +348,7 @@ def ste_errors(rules, text):
         args = [sys.executable, "-W", "ignore", str(LINTER), str(f), "--dictionary", str(rules.dictionary), "--json"]
         for t in rules.terms:
             args += ["--terms", str(t)]
-        for g in rules.glossary:
-            args += ["--glossary", str(g)]
-        p = subprocess.run(args + rules.level_args(), capture_output=True, text=True, timeout=120)
+        p = subprocess.run(args + rules.glossary_args() + rules.level_args(), capture_output=True, text=True, timeout=120)
     if p.returncode not in (0, 1):
         return [], "the STE checker stopped: " + (p.stderr.strip().splitlines() or ["no message"])[-1][:200]
     lines = text.split("\n")
