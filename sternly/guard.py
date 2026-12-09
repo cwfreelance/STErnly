@@ -1235,15 +1235,13 @@ def message_problems(rules, text):
 
 def commit_problems(d):
     """For each file of the config that differs from HEAD in the worktree of d (working tree, staged or
-    not): the errors that its change adds, as lines of text. Empty when the hook does not guard d."""
+    not): the errors that its change adds, as lines of text. Empty when the hook does not guard d.
+    ConfigError when the config is not correct."""
     repo = repo_at(d)
     if not repo:
         return []
     root = repo.here
-    try:
-        rules = rules_of(repo, root)
-    except ConfigError as e:
-        return [f"  The config is not correct. {e}. Stop and tell the user."]
+    rules = rules_of(repo, root)
     if not rules or not rules.groups:
         return []
     status = git_out("-C", str(root), "status", "--porcelain", "-z", "--untracked-files=all")
@@ -1280,7 +1278,10 @@ def commit_problems(d):
 def commit_check(cmd, cwd):
     found, ctx = commits(cmd, cwd)
     for d in sorted({d for d, _, _ in found}):
-        problems = commit_problems(d)
+        try:
+            problems = commit_problems(d)
+        except ConfigError as e:
+            deny(f"sternly: git did not commit: the config is not correct. {e}. Stop and tell the user.")
         if problems:
             deny("sternly: git did not commit. A change adds an error that the file did not have at HEAD:\n" + "\n".join(problems)
                  + "\nCorrect the text, then commit again. A file may keep an error that it had at HEAD.")
@@ -1310,17 +1311,17 @@ def git_hook(name, args):
     errors and give exit code 1. install-git-hook writes the two hook files of the repo. In a hook
     file that is there, it replaces only a STErnly line that has a different path of the plugin."""
     cwd = os.getcwd()
-    if name == "git-pre-commit":
-        problems = commit_problems(cwd)
-        if problems:
-            print("sternly: a change adds an error that the file did not have at HEAD:\n" + "\n".join(problems), file=sys.stderr)
-        return 1 if problems else 0
     repo = repo_at(cwd)
     try:
         rules = rules_of(repo, repo.here) if repo else None
     except ConfigError as e:
         print(f"sternly: the config is not correct. {e}", file=sys.stderr)
         return 1
+    if name == "git-pre-commit":
+        problems = commit_problems(cwd)
+        if problems:
+            print("sternly: a change adds an error that the file did not have at HEAD:\n" + "\n".join(problems), file=sys.stderr)
+        return 1 if problems else 0
     if name == "git-commit-msg":
         if not rules or not rules.commit_messages or not args:
             return 0
