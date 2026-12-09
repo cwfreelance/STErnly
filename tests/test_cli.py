@@ -198,6 +198,24 @@ NO_CONFIG = make_repo("noconfig", {"extra.tsv": EXTRA, "docs/a.md": LEVEL_DOC})
 got = lint_levels(NO_CONFIG, "--terms", "extra.tsv", "docs/a.md")
 check("lint: in a repo with no config, --terms works as before", got == STANDARD, got)
 
+(WORDS / "docs/claims.md").write_text("The Postgres test shows the endpoint. The Kubernetes test reads the Ledger. "
+                                      "The test is showing the result.\n")
+code, out = sternly(WORDS, "lint", "docs/claims.md")
+check("lint: the messages and the list of claims say term list, not allow-list", "allow-list" not in out
+      and out.count("in the term list") == 3 and "[term list] Postgres" in out and "[glossary] Ledger" in out, out)
+code, out = sternly(tmp, "lint", "--help")
+check("lint --help: the option --terms says term list", code == 0 and "term list" in out
+      and "allow-list" not in out, out)
+code, out = sternly(WORDS, "lint", "docs/claims.md", "--json")
+try:
+    data = json.loads(out)
+    sources = {c["term"]: c["source"] for c in data["files"][0]["claimed"]}
+except ValueError:
+    data, sources = {}, {}
+check("lint --json: the key allow_list_terms and the source allow-list do not change",
+      data.get("allow_list_terms") == 1 and sources.get("Postgres") == "allow-list"
+      and sources.get("Ledger") == "glossary", out)
+
 
 # ---------- sternly init ----------
 

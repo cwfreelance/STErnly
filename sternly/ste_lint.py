@@ -343,11 +343,11 @@ def summarize_entry(e):
 
 
 # --------------------------------------------------------------------------------------------
-# Glossary and allow-list
+# Glossary and term list
 # --------------------------------------------------------------------------------------------
 
 class Claims:
-    """Technical names claimed by the user (allow-list) or by a glossary file."""
+    """Technical names claimed by the user (term list) or by a glossary file."""
 
     def __init__(self):
         self.terms = []   # (tuple of words, case_sensitive, category, note, source)
@@ -433,7 +433,7 @@ def load_allow(claims, path):
         if len(parts) < 2 or not parts[1].strip():
             raise SystemExit(f"{path}:{i}: expected 'term<TAB>category[<TAB>note]'")
         claims.add(parts[0].strip(), parts[1].strip(), parts[2].strip() if len(parts) > 2 else "",
-                   "allow-list")
+                   "allow-list")   # the source of a term list in the JSON output: do not change it
         n += 1
     return n
 
@@ -1024,7 +1024,7 @@ class Linter:
                 self.claim(pair, cat, "auto", t.line)
                 i += 2
                 continue
-            # claims: allow-list first, then glossary (both in self.claims, longest first)
+            # claims: term list first, then glossary (both in self.claims, longest first)
             n, rec = self.claims.match(texts, i, t.sstart)
             if n and all(w.kind in ("word", "slashword", "id", "path", "numword", "abbr", "code", "num") for w in words[i:i + n]):
                 for w in words[i:i + n]:
@@ -1251,7 +1251,7 @@ class Linter:
                 sev = "check" if heading else "error"
                 return {"status": "-ing form", "severity": sev, "rule": "3.5", "type": "ing-form",
                         "message": f"“{text}” is the -ing form of the approved verb {e['headword']}. Rule 3.5 permits an -ing form only as a technical noun or a modifier in a technical noun"
-                                   + (" (a heading can use one as a technical noun)." if heading else ". If it is one, claim it in the allow-list."),
+                                   + (" (a heading can use one as a technical noun)." if heading else ". If it is one, claim it in the term list."),
                         "entries": [summarize_entry(e)]}
             if not e["forms"] and e["pos"] == "v":
                 return {"status": "form not printed", "severity": "check", "rule": "1.4, 3.1",
@@ -1276,7 +1276,7 @@ class Linter:
             if cap_mid or all_caps:
                 return {"status": "probable proper noun", "severity": "check", "rule": "1.5",
                         "type": "probable-proper-noun",
-                        "message": f"“{text}” has a capital letter inside the sentence: probably a proper noun (rule 1.5 category 11 or 19). If it is, claim it in the allow-list. If it is the common word: {msg}",
+                        "message": f"“{text}” has a capital letter inside the sentence: probably a proper noun (rule 1.5 category 11 or 19). If it is, claim it in the term list. If it is the common word: {msg}",
                         "entries": ents}
             # The word can be a noun that the dictionary does not list: every not-approved entry
             # is a verb (or the match is only a plural, a comparative, or an -er noun), or the
@@ -1294,12 +1294,12 @@ class Linter:
                        else "as a noun it is not in the dictionary")
                 return {"status": "not approved as " + "/".join(sorted(p or "phrase" for p in pos_bad)),
                         "severity": "check", "rule": "1.1, 1.2, 1.5, 1.6", "type": "not-approved-other-pos",
-                        "message": msg + f" | If “{text}” is a noun here, {why}: use it only as a technical noun (rule 1.5/1.6) and claim it in the allow-list. As a {'/'.join(sorted(p or 'phrase' for p in pos_bad))} it is not approved." + (f" The standard lists it as an example {tn_hint}." if tn_hint else ""),
+                        "message": msg + f" | If “{text}” is a noun here, {why}: use it only as a technical noun (rule 1.5/1.6) and claim it in the term list. As a {'/'.join(sorted(p or 'phrase' for p in pos_bad))} it is not approved." + (f" The standard lists it as an example {tn_hint}." if tn_hint else ""),
                         "entries": ents}
             if tn_hint:
                 return {"status": "not approved (possible technical name)", "severity": "check",
                         "rule": "1.1, 1.6, 1.12", "type": "not-approved-tn-example",
-                        "message": msg + f" | The standard lists “{low}” as an example {tn_hint}: you can use it only as that technical name (rule 1.6 / 1.12); then claim it in the allow-list.",
+                        "message": msg + f" | The standard lists “{low}” as an example {tn_hint}: you can use it only as that technical name (rule 1.6 / 1.12); then claim it in the term list.",
                         "entries": ents}
             return {"status": "not approved", "severity": "error" if not heading else "error", "rule": rule,
                     "type": "not-approved", "message": msg, "entries": ents}
@@ -1337,10 +1337,10 @@ class Linter:
         if (cap_mid or all_caps) and not heading:
             return {"status": "probable proper noun", "severity": "check", "rule": "1.5",
                     "type": "probable-proper-noun",
-                    "message": f"“{text}” is not in the dictionary and has a capital letter inside the sentence: probably a proper noun or an abbreviation (rule 1.5 category 11 or 19, rule 8.6). Confirm it and claim it in the allow-list.{hint_s}"}
+                    "message": f"“{text}” is not in the dictionary and has a capital letter inside the sentence: probably a proper noun or an abbreviation (rule 1.5 category 11 or 19, rule 8.6). Confirm it and claim it in the term list.{hint_s}"}
         return {"status": "not in dictionary", "severity": "check",
                 "rule": "1.1, 1.5, 1.12" + (", 3.5" if ing else ""), "type": "not-in-dictionary",
-                "message": f"“{text}” is not in the dictionary. It must be a technical noun (rule 1.5) or technical verb (rule 1.12) that you claim in the allow-list, or you must replace it."
+                "message": f"“{text}” is not in the dictionary. It must be a technical noun (rule 1.5) or technical verb (rule 1.12) that you claim in the term list, or you must replace it."
                            + (" If it is an -ing verb form, rule 3.5 does not permit it." if ing else "") + hint_s}
 
     def tn_hint(self, low):
@@ -1671,7 +1671,7 @@ class Linter:
 
         def flush():
             if len(run) > MAX_MULTIWORD:
-                # count a run of claimed multi-word terms (glossary, allow-list) as written
+                # count a run of claimed multi-word terms (glossary, term list) as written
                 text = " ".join(t.text for t in run)
                 self.add(run[0].line, "check", "2.1", "multi-word-noun",
                          f"Possible multi-word noun of {len(run)} words: “{text}” (maximum {MAX_MULTIWORD}, rule 2.1). If it is one, use prepositions or a shorter form (rule 2.2).",
@@ -1923,14 +1923,15 @@ def print_human(rep, out=sys.stdout, brief=False):
     if rep["claimed"]:
         w("\nclaimed technical names and verbs (audit these claims):\n")
         for c in sorted(rep["claimed"], key=lambda c: (c["source"], c["category"], c["term"].lower())):
-            w(f"  [{c['source']}] {c['term']}  — {c['category']}  x{c['count']} (lines {', '.join(map(str, c['lines']))})\n")
+            source = "term list" if c["source"] == "allow-list" else c["source"]
+            w(f"  [{source}] {c['term']}  — {c['category']}  x{c['count']} (lines {', '.join(map(str, c['lines']))})\n")
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Check Markdown against ASD-STE100 Issue 9.")
     ap.add_argument("files", nargs="+")
     ap.add_argument("--terms", "--allow", dest="allow", action="append", default=[], metavar="TERMS.tsv",
-                    help="allow-list file of technical names: term<TAB>category[<TAB>note]")
+                    help="term list of technical names: term<TAB>category[<TAB>note]")
     ap.add_argument("--glossary", action="append", default=[], metavar="GLOSSARY.md",
                     help="Markdown file whose bold terms are technical names")
     ap.add_argument("--glossary-exclude", action="append", default=[], metavar="TEXT",
