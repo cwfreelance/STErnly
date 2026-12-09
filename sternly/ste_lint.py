@@ -1821,6 +1821,9 @@ def compare_with_base(rep, text, base_rep, base_text):
 # --------------------------------------------------------------------------------------------
 
 LEVELS = ("error", "check", "off")
+# A KEY is a type of finding or a rule number. rule_keys.py has the list of the types and the check
+# of a KEY. The hook checks the keys of the config, and it does not import this file.
+from rule_keys import is_known_key, key_problem  # noqa: E402
 # The types of error that a word choice causes: the cause is the dictionary. The preset "lite"
 # makes them checks. Each other type of error is about structure or grammar, and stays an error
 # in each preset: sentence-length, paragraph-length, perfect-tense, progressive, modal-passive,
@@ -1951,6 +1954,9 @@ def main(argv=None):
         if rule is None:
             print(f"--rule {spec}: give KEY=LEVEL, and LEVEL must be one of: {', '.join(LEVELS)}",
                   file=sys.stderr)
+            return 2
+        if not is_known_key(rule[0]):
+            print(f"--rule {spec}: {key_problem(rule[0])}", file=sys.stderr)
             return 2
     try:
         data = json.loads(pathlib.Path(args.dictionary).read_text())

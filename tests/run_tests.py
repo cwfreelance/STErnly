@@ -326,6 +326,10 @@ OPEN = "\n## Open\n\n- Acme does not have a limit for a Ledger (issue #24).\n"
 git(HOUSE, "commit", "-q", "-am", "y")
 BAD_MODE = make_repo("badmode", {"files": [{"paths": "docs/*.md", "mode": "stop"}]})
 BAD_RULE = make_repo("badrule", {"files": [{"paths": "docs/*.md", "rules": ["no-fun"]}]})
+# a key of rule-levels that is not a type of finding or a rule number: each caller of the config tells it
+BAD_LEVEL_KEY = make_repo("badlevelkey", {"rule-levels": {"6.3": "check", "contractions": "off"}, "files": ["docs/adr/*.md"]})
+LEVEL_KEY = ['"rule-levels": "contractions" is not a type of finding or a rule number', 'The nearest known key is "contraction"',
+             "The types of finding: conjunction-that, contraction,"]
 bash_cases([
     ("kinds: a comment is not examined", f'gh pr comment 32 --body "{BAD}"', HOUSE, "allow", None),
     ("kinds: a closing comment is a comment", f'gh issue close 31 --comment "{BAD}"', HOUSE, "allow", None),
@@ -338,6 +342,8 @@ bash_cases([
     ("records false: gh is not examined", f'gh pr comment 32 --body "{BAD}"', OFF, "allow", None),
     ("config that is not JSON", f'gh pr comment 32 --body "{GOOD.replace("`", "")}"', BAD_JSON, "deny", ["the config is not correct", "is not correct JSON", "tell the user"]),
     ("config with a wrong key", f'gh pr comment 32 --body "{GOOD.replace("`", "")}"', BAD_KEY, "deny", ["the config is not correct", "not correct: ticket"]),
+    ("config with a key of rule-levels that is not known", f'gh pr comment 32 --body "{GOOD.replace("`", "")}"', BAD_LEVEL_KEY, "deny",
+     ["the config is not correct", "tell the user"] + LEVEL_KEY),
     ("config names a term list that is not there", f'gh pr comment 32 --body "{GOOD.replace("`", "")}"', NO_TERMS, "deny", ["names a file that is not there", "docs/none.tsv", "tell the user"]),
 ])
 bash_cases([
@@ -391,6 +397,7 @@ FILE_CASES += [
     ("group: exclude", HOUSE, "docs/archive/old.md", BAD + "\n", None, []),
     ("group: a mode that is not known", BAD_MODE, "docs/x.md", BAD + "\n", ["the config is not correct", '"mode" must be "block" or "report"'], []),
     ("group: a house rule that is not known", BAD_RULE, "docs/x.md", BAD + "\n", ["the config is not correct", "not correct: no-fun"], []),
+    ("a key of rule-levels that is not known", BAD_LEVEL_KEY, A5, CLEAN, ["the config is not correct", "was not examined"] + LEVEL_KEY, []),
 ]
 for name, repo, rel, text, needles, absent in FILE_CASES:
     path = pathlib.Path(repo) / rel
@@ -436,6 +443,8 @@ COMMIT_CASES += [
     ("group commit: report mode does not stop the commit", HOUSE, {"docs/notes.md": BAD + "\n**Change 2026-11-24.** PR #7.\n"}, [], "git add -A && git commit -m x", HOUSE, "allow", None, []),
     ("group commit: exclude", HOUSE, {"docs/archive/old.md": BAD + "\n"}, [], "git add -A && git commit -m x", HOUSE, "allow", None, []),
     ("group commit: a config that is not correct stops the commit", BAD_MODE, {"docs/x.md": GOOD + "\n"}, [], "git add -A && git commit -m x", BAD_MODE, "deny", ["The config is not correct"], []),
+    ("commit: a key of rule-levels that is not known stops the commit", BAD_LEVEL_KEY, {A12: CLEAN + "\nAcme reads two Ledgers.\n"}, [],
+     "git commit -am x", BAD_LEVEL_KEY, "deny", ["The config is not correct"] + LEVEL_KEY, []),
 ]
 for name, repo, files, staged, cmd, cwd, want, needle, absent in COMMIT_CASES:
     for rel, text in files.items():
@@ -475,6 +484,8 @@ cli(["check", "issue-body", f"{F}/bad.md"], MAIN, 1, ["“now” is not approved
 cli(["check", "comment", f"{F}/good.md"], NO_CFG, 1, ["not in a git repo that has a .sternly.json"])
 cli(["check", "ticket", f"{F}/good.md"], MAIN, 1, ["usage:"])
 cli(["nope"], MAIN, 1, ["no command"])
+cli(["lint", f"{F}/good.md", "--brief"], BAD_LEVEL_KEY, 1, ["the config is not correct"] + LEVEL_KEY)
+cli(["check", "comment", f"{F}/good.md"], BAD_LEVEL_KEY, 1, ["the config is not correct"] + LEVEL_KEY)
 
 # The levels of the config.
 LITE = make_repo("lite", {"level": "lite"})
@@ -529,6 +540,8 @@ report(p.returncode != 0 and "contraction" in p.stderr, "git hook: git runs the 
 git(MSG, "checkout", "-q", "--", ".")
 by_hand("commit-msg with an error", ["git-commit-msg", f"{F}/bad.md"], MSG, 1, ["“now” is not approved"])
 by_hand("commit-msg with no error", ["git-commit-msg", f"{F}/good.md"], MSG, 0)
+by_hand("pre-commit with a key of rule-levels that is not known", ["git-pre-commit"], BAD_LEVEL_KEY, 1, LEVEL_KEY)
+by_hand("commit-msg with a key of rule-levels that is not known", ["git-commit-msg", f"{F}/good.md"], BAD_LEVEL_KEY, 1, LEVEL_KEY)
 
 shutil.rmtree(tmp, ignore_errors=True)
 print(f"\n{total} cases ({n_commands} of them `gh` commands), {failed} failed")
