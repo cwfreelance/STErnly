@@ -20,8 +20,10 @@ a tracked Markdown file, in the mode report, and "glossary" gets GLOSSARY.md whe
 --glossary-exclude TEXT   a bold text of a glossary file that is not a technical name, for
                   "glossary-exclude". Give it one time for each text.
 
-Exit code 0 when it is done, 2 when the directory is not the top level of a git repo or an option
-is not correct.
+A relative "dictionary" path of the config starts at the main worktree of the repo, as for the hook.
+
+Exit code 0 when it is done, 2 when the directory is not the top level of a git repo, an option is
+not correct, or the config is not correct.
 """
 import argparse
 import collections
@@ -33,6 +35,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import guard  # noqa: E402
 import ste_lint as L  # noqa: E402
 
 CONFIG = ".sternly.json"
@@ -167,13 +170,16 @@ def main(argv):
             old_cfg = {}
         old_cfg = old_cfg if isinstance(old_cfg, dict) else {}
     cfg = old_cfg if old_cfg is not None else config_for(top, md, opts)
+    try:    # the dictionary of the hook: a relative path starts at the main worktree
+        dict_path = guard.Rules(cfg, top, guard.repo_at(top).checkout).dictionary
+    except guard.ConfigError as e:
+        print(f"sternly init: the config is not correct. {CONFIG}: {e}", file=sys.stderr)
+        return 2
     glossaries = cfg.get("glossary") or []
     glossaries = [glossaries] if isinstance(glossaries, str) else [g for g in glossaries if isinstance(g, str)]
     terms = cfg.get("terms") or []
     terms = [terms] if isinstance(terms, str) else [t for t in terms if isinstance(t, str)]
 
-    d = cfg.get("dictionary")
-    dict_path = top / pathlib.Path(d).expanduser() if isinstance(d, str) else L.DICT_PATH
     lex = None
     if dict_path.is_file():
         lex = L.Lexicon(json.loads(dict_path.read_text()))
