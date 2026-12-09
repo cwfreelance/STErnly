@@ -348,7 +348,7 @@ bash_cases([
 ])
 bash_cases([
     ("no dictionary: the record does not go", f'gh pr comment 32 --body "{GOOD.replace("`", "")}"', MAIN, "deny",
-     ["the dictionary is not there", "sternly build-dictionary <PDF>", "Stop and tell the user"]),
+     ["the dictionary is not there", "/sternly:setup", "sternly build-dictionary <PDF>", "Stop and tell the user"]),
 ], dict(ENV, STERNLY_DICTIONARY=str(tmp / "none.json")))
 bash_cases([
     ("no registry: a record from a different directory is not examined", f'gh issue comment 5 -R {R} --body "{BAD}"', OUT, "allow", None),

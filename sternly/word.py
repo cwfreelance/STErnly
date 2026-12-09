@@ -10,7 +10,8 @@ For each word it prints the result and the dictionary entries:
     not in the dictionary   use it only as a technical name in the term list, or replace it
 It finds the forms of a word as the linter does (Lexicon.candidates).
 Exit code 0 when each word is approved or claimed, 1 when not, 2 when the dictionary or the config
-cannot be read.
+cannot be read. The message of a missing dictionary starts with "sternly: the dictionary is not there"
+(/sternly:setup looks for this text).
 """
 import json
 import os
@@ -149,8 +150,8 @@ def main(argv):
             return 0
         lex = L.Lexicon(data)
     except FileNotFoundError:
-        print(f"sternly: {dict_path} not found. Make the dictionary from your PDF of ASD-STE100 Issue 9: "
-              "sternly build-dictionary <PDF>", file=sys.stderr)
+        print(f"sternly: the dictionary is not there ({dict_path}). In Claude Code, type /sternly:setup to make it "
+              "from your PDF of ASD-STE100 Issue 9. In a terminal: sternly build-dictionary <PDF>", file=sys.stderr)
         return 2
     try:
         sources = claim_sources(rules) if rules else []

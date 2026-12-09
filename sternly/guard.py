@@ -345,7 +345,8 @@ def ste_errors(rules, text):
         return [], f"{rules.file} names a file that is not there ({', '.join(missing)})"
     if not rules.dictionary.is_file():
         return [], (f"the dictionary is not there ({rules.dictionary}). The user makes it one time from a PDF of "
-                    "ASD-STE100 Issue 9: sternly build-dictionary <PDF>")
+                    "ASD-STE100 Issue 9: in Claude Code, the user types /sternly:setup. In a terminal: "
+                    "sternly build-dictionary <PDF>")
     with tempfile.TemporaryDirectory() as d:
         f = pathlib.Path(d) / "record.md"
         f.write_text(text)

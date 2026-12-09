@@ -1962,8 +1962,8 @@ def main(argv=None):
     try:
         data = json.loads(pathlib.Path(args.dictionary).read_text())
     except FileNotFoundError:
-        print(f"{args.dictionary} not found. Make it from your PDF of ASD-STE100 Issue 9: "
-              "sternly build-dictionary <PDF>", file=sys.stderr)
+        print(f"the dictionary is not there ({args.dictionary}). In Claude Code, type /sternly:setup to make it "
+              "from your PDF of ASD-STE100 Issue 9. In a terminal: sternly build-dictionary <PDF>", file=sys.stderr)
         return 2
     lex = Lexicon(data)
     claims = Claims()
