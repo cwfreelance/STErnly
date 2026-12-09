@@ -76,13 +76,12 @@ Requires macOS or Linux, Python 3.9 or later as `python3`, `git`, and the `gh` C
 
    ```sh
    git clone https://github.com/cwfreelance/STErnly
-   python3 -m pip install pymupdf
-   STErnly/bin/sternly build-dictionary /path/to/ASD-STE100_ISSUE9.pdf
+   uv run --no-project --with pymupdf python STErnly/bin/sternly build-dictionary /path/to/ASD-STE100_ISSUE9.pdf
    ```
 
    The file goes to `~/.local/share/sternly/dictionary.json` (or `$XDG_DATA_HOME/sternly/`). One dictionary serves each repo on the computer. Do not commit it and do not give it to other persons.
 
-   `build-dictionary` reads the page layout of Issue 9. It does not work with a different issue. Only this step needs `pymupdf`.
+   `build-dictionary` reads the page layout of Issue 9. It does not work with a different issue. Only this step needs `pymupdf`. [uv](https://docs.astral.sh/uv/) gets it for this one run and installs nothing in your Python. If you do not use uv, install `pymupdf` in a virtual environment and run `STErnly/bin/sternly build-dictionary` there.
 
 3. Install the plugin in Claude Code, then start a new session:
 

@@ -19,7 +19,7 @@ How the parse works
 
 Run: python3 build_dictionary.py PDF [--out PATH] [--page N]
 PDF is your copy of ASD-STE100 Issue 9. --page prints the parsed entries of one page for a spot
-check and does not write the file. This script needs pymupdf (pip install pymupdf); the linter
+check and does not write the file. This script needs pymupdf (see README.md, Get started); the linter
 does not.
 """
 import argparse
@@ -31,7 +31,8 @@ import sys
 try:
     import pymupdf
 except ImportError:
-    sys.exit("build_dictionary.py needs pymupdf: pip install pymupdf")
+    sys.exit("build-dictionary needs pymupdf. Run it with uv, which gets pymupdf for this one run:\n"
+             "  uv run --no-project --with pymupdf python <path of STErnly>/bin/sternly build-dictionary <PDF>")
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))

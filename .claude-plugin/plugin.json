@@ -1,7 +1,7 @@
 {
   "name": "sternly",
-  "version": "0.1.0",
-  "description": "Keeps the Markdown and the GitHub records that Claude Code writes in ASD-STE100 Simplified Technical English: a deterministic linter, and a hook that stops `gh` and `git commit` when a change adds an error.",
+  "version": "0.1.1",
+  "description": "Lint Claude's text so other Claude agents can understand it unambiguously",
   "author": { "name": "cwfreelance" },
   "homepage": "https://github.com/cwfreelance/STErnly",
   "repository": "https://github.com/cwfreelance/STErnly",
