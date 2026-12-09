@@ -32,6 +32,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -528,6 +529,26 @@ def parse_categories(doc):
     return {"technical_nouns": nouns, "technical_verbs": verbs}
 
 
+def call_group(cmd, **kw):
+    """subprocess.call, with the command in a process group of its own. When this script stops before
+    the command ends, each process of the group stops too: they write nothing more."""
+    p = subprocess.Popen(cmd, start_new_session=True, **kw)
+    try:
+        return p.wait()
+    except BaseException:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        p.wait()
+        raise
+
+
+def stop(signum, frame):
+    """SIGTERM becomes an exit, so that the `finally` of run_with_pymupdf removes the temporary folder."""
+    sys.exit(128 + signum)
+
+
 def run_with_pymupdf():
     """This Python has no pymupdf. Get pymupdf for this one run and run this script again with it.
     Install nothing in the Python of the user. Return the exit code of that run, or a message when
@@ -547,19 +568,20 @@ def run_with_pymupdf():
         return subprocess.call(uv_run + again, env=env)
     print("build-dictionary: this Python has no pymupdf, and uv is not on the PATH. A virtual environment in a "
           "temporary folder gets it for this one run.", flush=True)
+    signal.signal(signal.SIGTERM, stop)     # a timeout of the Bash tool of Claude Code sends SIGTERM
     d = tempfile.mkdtemp(prefix="sternly-pymupdf-")
     # An old pip leaves files in the temporary folder of the system. With this TMPDIR they go with d.
     pip_env = dict(os.environ, TMPDIR=d)
     try:
-        if subprocess.call([sys.executable, "-m", "venv", d], env=pip_env) != 0:
+        if call_group([sys.executable, "-m", "venv", d], env=pip_env) != 0:
             return ("build-dictionary: Python did not make a virtual environment. Install uv "
                     "(https://docs.astral.sh/uv/), or the venv module of your Python (on Debian and Ubuntu: "
                     "sudo apt install python3-venv). Then do the command again.")
         py = os.path.join(d, "bin", "python")
-        if subprocess.call([py, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "pymupdf"],
-                           env=pip_env) != 0:
+        if call_group([py, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "pymupdf"],
+                      env=pip_env) != 0:
             return f"build-dictionary: pip did not get pymupdf (the message of pip is above). {NETWORK}"
-        return subprocess.call([py] + again, env=env)
+        return call_group([py] + again, env=env)
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
