@@ -42,7 +42,7 @@ You do each step in Claude Code. Requires macOS or Linux, Python 3.9 or later as
 
    - Claude finds the PDF in `Downloads`, `Desktop`, or `Documents`, and makes the dictionary. You tell Claude if the file is correct, or give its path.
    - You tell Claude which Markdown files the hook checks, what an error does, and how strict the check is. If the repo has a glossary file, you tell Claude if it gives technical names.
-   - Claude writes `.sternly.json` and a term list, `docs/ste-terms.tsv`. It changes no file that is there.
+   - Claude writes `.sternly.json` and a term list, `docs/ste-terms.tsv`. It replaces no file that is there.
    - Claude proposes the technical names of your project for the term list. It adds only the names that you accept.
    - Claude offers to commit the files, and to add the same check to commits from [a terminal](#in-a-terminal).
 
@@ -128,7 +128,7 @@ Only an `error` stops a command. `rule-levels` gives `error`, `check`, or `off` 
 "rule-levels": { "6.3": "check", "contraction": "off" }
 ```
 
-A key is a rule number of the standard (`6.3`, `1.12`, `GR-7`) or a type, and `sternly lint` shows the two for each error. A section number alone, for example `3`, is not a key. A key that is not known makes the config incorrect: the message gives the nearest known key and each type.
+A key is a rule number of the standard (`6.3`, `1.12`, `GR-7`) or a type, and `sternly lint` shows the two for each error. A section number alone, for example `3`, is not a key. A key that is not known makes the config incorrect: the message gives each type, and the nearest known key if there is one.
 
 ### The term list
 
