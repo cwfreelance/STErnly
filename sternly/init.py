@@ -4,10 +4,14 @@ Usage: sternly init [--dry-run] [--files GLOB ...] [--no-files] [--mode block|re
                     [--level strict|standard|lite] [--glossary FILE ...] [--no-glossary]
                     [--glossary-exclude TEXT ...]
 
-It writes .sternly.json when the repo has none, and the term list docs/ste-terms.tsv when it is not
-there. It never writes over a file. The term list gets the candidates for technical names: the words
-of the tracked Markdown files that the linter does not find in the dictionary. Each candidate is a
-comment, so that a person must approve it. --dry-run prints what it would write and writes nothing.
+It writes .sternly.json when the repo has none. The term list of init is the first file of "terms" in
+the config, or docs/ste-terms.tsv when the config has no "terms" (a new config names that file). When
+the term list is not there, init writes it with the candidates for technical names. A candidate is a
+word of the tracked Markdown files that the linter does not find in the dictionary. A word of a term
+list or a glossary of the config is not a candidate. Each candidate is a comment, so that a person
+must approve it. When the config names the term list and the file is there, init does not change the
+file. It prints the candidates as lines of a term list. It never writes over a file. --dry-run prints
+what it would write and writes nothing.
 
 The options give the values of a new config. With none of them, "files" gets each folder that has
 a tracked Markdown file, in the mode report, and "glossary" gets GLOSSARY.md when it is there.
@@ -121,9 +125,14 @@ def candidates(lex, top, md, glossaries, terms=(), exclude=()):
     return [(spelling[k].most_common(1)[0][0], count[k], first[k]) for k in keys]
 
 
+def candidate_lines(rows):
+    """The lines of a term list for the candidates: each one is a comment."""
+    return [f"# {w}\tTN rule 1.5 category ?\t{n} {'use' if n == 1 else 'uses'}, first: {where}"
+            for w, n, where in rows]
+
+
 def term_list(rows):
-    lines = [f"# {w}\tTN rule 1.5 category ?\t{n} {'use' if n == 1 else 'uses'}, first: {where}"
-             for w, n, where in rows]
+    lines = candidate_lines(rows)
     return HEADER + ("\n" + "\n".join(lines) + "\n" if lines else "")
 
 
@@ -184,19 +193,22 @@ def main(argv):
     if dict_path.is_file():
         lex = L.Lexicon(json.loads(dict_path.read_text()))
 
-    writes, kept = [], []
+    writes, kept, shown = [], [], None
     if old_cfg is None:
         writes.append((CONFIG, json.dumps(cfg, indent=2) + "\n", None))
     else:
         kept.append(CONFIG)
-    if (top / TERMS).exists():
-        kept.append(TERMS)
+    target = terms[0] if terms else TERMS       # the term list of init: the first one of the config
+    exclude = cfg.get("glossary-exclude") or []
+    exclude = [exclude] if isinstance(exclude, str) else [x for x in exclude if isinstance(x, str)]
+    if (top / target).exists():
+        kept.append(target)
+        if lex and terms:       # the config names the term list: show the candidates that no list has
+            shown = candidates(lex, top, md, glossaries, terms, exclude)
     else:
-        exclude = cfg.get("glossary-exclude") or []
-        exclude = [exclude] if isinstance(exclude, str) else [x for x in exclude if isinstance(x, str)]
         rows = candidates(lex, top, md, glossaries, terms, exclude) if lex else []
         note = f"{len(rows)} candidates" if lex else "only the header: no dictionary"
-        writes.append((TERMS, term_list(rows), note))
+        writes.append((target, term_list(rows), note))
 
     if dry:
         print("sternly init: a dry run. It writes nothing.")
@@ -214,23 +226,32 @@ def main(argv):
         print(f"Did not touch {rel}: it is there.")
     if old_cfg is not None and given:
         print(f"{CONFIG} is there, so {', '.join(given)} changed nothing. Change the file to change the config.")
+    if shown is not None:
+        print(f"\n{len(shown)} candidates are not in a term list or a glossary of {CONFIG}" + (":" if shown else "."))
+        for line in candidate_lines(shown):
+            print(f"  {line}")
 
     steps = []
     if lex is None:
         steps.append(f"The dictionary is not at {dict_path}. Make it from your PDF of ASD-STE100 Issue 9: "
                      "sternly build-dictionary <PDF>")
-        if TERMS not in kept:
-            steps.append(f"Then remove {TERMS} and run sternly init again to get the candidates.")
-    if TERMS not in terms:
+        if target not in kept:
+            steps.append(f"Then remove {target} and run sternly init again to get the candidates.")
+        elif terms:
+            steps.append("Then run sternly init again to get the candidates.")
+    if not terms:
         steps.append(f'{CONFIG} does not name {TERMS} in "terms". Add it.')
     if not cfg.get("files"):
         steps.append(f'The hook checks no Markdown file, because {CONFIG} has no "files". To check the Markdown '
                      f'files of docs, add this to {CONFIG}: "files": ["docs/**/*.md"]')
-    if TERMS not in kept:
-        steps.append(f'Open {TERMS}. For each real technical name, remove the "# " and give the category. '
+    if target not in kept:
+        steps.append(f'Open {target}. For each real technical name, remove the "# " and give the category. '
                      "Delete the other lines.")
+    elif shown:
+        steps.append(f"Copy the line of each real technical name of the candidates above to {target}. "
+                     'Remove the "# " and give the category.')
     steps.append("Run sternly lint <file> on a Markdown file to see the result.")
-    steps.append(f"Commit {CONFIG} and {TERMS}.")
+    steps.append(f"Commit {CONFIG} and {target}.")
     print("\nNext steps:")
     for i, s in enumerate(steps, 1):
         print(f"  {i}. {s}")
