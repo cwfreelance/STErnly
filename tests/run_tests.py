@@ -442,9 +442,10 @@ COMMIT_CASES += [
     ("house commit: an old label and an old pointer stay", HOUSE, {A5: OLDH.replace("each hour", "each day")}, [], "git commit -am x", HOUSE, "allow", None, []),
     ("group commit: report mode does not stop the commit", HOUSE, {"docs/notes.md": BAD + "\n**Change 2026-11-24.** PR #7.\n"}, [], "git add -A && git commit -m x", HOUSE, "allow", None, []),
     ("group commit: exclude", HOUSE, {"docs/archive/old.md": BAD + "\n"}, [], "git add -A && git commit -m x", HOUSE, "allow", None, []),
-    ("group commit: a config that is not correct stops the commit", BAD_MODE, {"docs/x.md": GOOD + "\n"}, [], "git add -A && git commit -m x", BAD_MODE, "deny", ["The config is not correct"], []),
+    ("group commit: a config that is not correct stops the commit", BAD_MODE, {"docs/x.md": GOOD + "\n"}, [], "git add -A && git commit -m x", BAD_MODE, "deny",
+     ["git did not commit: the config is not correct.", '"mode" must be', "Stop and tell the user."], ["A change adds an error"]),
     ("commit: a key of rule-levels that is not known stops the commit", BAD_LEVEL_KEY, {A12: CLEAN + "\nAcme reads two Ledgers.\n"}, [],
-     "git commit -am x", BAD_LEVEL_KEY, "deny", ["The config is not correct"] + LEVEL_KEY, []),
+     "git commit -am x", BAD_LEVEL_KEY, "deny", ["git did not commit: the config is not correct."] + LEVEL_KEY, ["A change adds an error"]),
 ]
 for name, repo, files, staged, cmd, cwd, want, needle, absent in COMMIT_CASES:
     for rel, text in files.items():
@@ -559,6 +560,9 @@ by_hand("commit-msg with an error", ["git-commit-msg", f"{F}/bad.md"], MSG, 1, [
 by_hand("commit-msg with no error", ["git-commit-msg", f"{F}/good.md"], MSG, 0)
 by_hand("pre-commit with a key of rule-levels that is not known", ["git-pre-commit"], BAD_LEVEL_KEY, 1, LEVEL_KEY)
 by_hand("commit-msg with a key of rule-levels that is not known", ["git-commit-msg", f"{F}/good.md"], BAD_LEVEL_KEY, 1, LEVEL_KEY)
+q = subprocess.run([sys.executable, str(ROOT / "sternly" / "guard.py"), "git-pre-commit"], capture_output=True, text=True, cwd=BAD_LEVEL_KEY, env=ENV)
+report(q.returncode == 1 and q.stderr.startswith("sternly: the config is not correct. ") and "a change adds an error" not in q.stderr,
+       "git hook: pre-commit with a config that is not correct tells only that", repr(q.stderr[:300]))
 
 shutil.rmtree(tmp, ignore_errors=True)
 print(f"\n{total} cases ({n_commands} of them `gh` commands), {failed} failed")
