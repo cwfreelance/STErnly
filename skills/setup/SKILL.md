@@ -20,7 +20,7 @@ Work at the top level of the git repo. A step is complete when its "Done when" l
 Then go on:
 
 - Dictionary missing: do step 2 first.
-- The repo has a `.sternly.json`: do step 3, then step 8.
+- The repo has a `.sternly.json`: do step 3, then step 8. Step 3 can send you to step 7 first.
 - The repo has no `.sternly.json`: do steps 4 to 8.
 
 Done when: you know which of the three results `sternly word test` gave, and if the repo has a `.sternly.json`.
@@ -66,8 +66,13 @@ Setup writes over nothing. A colleague can have done the setup, and only the dic
 - Show `.sternly.json` to the user and ask what to change. Change only that in the file. "Nothing" is a correct answer.
 - Run `sternly word test` to make sure that the config is correct. Exit code 2 with a message that is not about the dictionary means that the config is not correct: show the message to the user, and ask what to change.
 - When the message is about the dictionary, do step 2.
+- Find the term list of the repo: the first file of `terms` in the config. Its name can be different from `docs/ste-terms.tsv`. Then:
+  - The config has no `terms`: the repo has no term list. Tell the user. Make one only when the user tells you to: add `"terms": ["docs/ste-terms.tsv"]` to the config, then run `sternly init` and do step 7.
+  - The file is not there: the hook stops each command while the config names a file that is not there. Tell the user, and run `sternly init`. It writes the file with the candidates, and it does not change the config. Do step 7.
+  - The file is there: offer to look for new technical names. When the user accepts, run `sternly init`. It changes no file. It prints the candidates that no term list and no glossary of the config has. Do step 7 with these lines.
+- When `terms` or `glossary` names a different file that is not there, tell the user. `sternly init` does not write that file.
 
-Done when: `sternly word test` exits with 0 or 1. Then do step 8.
+Done when: `sternly word test` exits with 0 or 1, and each file that `terms` and `glossary` name is there. Then do step 8.
 
 ## 4. Survey the repo
 
@@ -110,11 +115,13 @@ sternly init --files '<glob>' --mode <mode> --level <level> --glossary <file> --
 - Give `--glossary-exclude` one time for each bold text that the user excluded.
 - `standard` is the default level, so the config has no `level` key for it.
 
-Done when: the output has "Wrote .sternly.json" and "Wrote docs/ste-terms.tsv".
+Done when: the output has "Wrote .sternly.json", and "Wrote docs/ste-terms.tsv" or "Did not touch docs/ste-terms.tsv". The second text means that the term list was there before: `sternly init` did not change it, and the output has the candidates.
 
 ## 7. Propose the term list
 
-`docs/ste-terms.tsv` has the candidates: the words of the Markdown files that are not in the dictionary. Each candidate is a comment line with its number of uses and the first place where it occurs. Put each candidate in one group:
+The term list is `docs/ste-terms.tsv`. After step 3, it is the first file of `terms` in the config. When `sternly init` wrote the term list, the candidate lines are in the file. When the term list was there before, the candidate lines are in the output of `sternly init`.
+
+The candidates are the words of the Markdown files that are not in the dictionary. Each candidate is a comment line with its number of uses and the first place where it occurs. Put each candidate in one group:
 
 - **Technical name.** A noun that one of the categories of `sternly categories` permits. Give it that category and a note of a few words that tells what it is. Keep two lists:
   - **Names**: a product, a company, a tool, a protocol, a file format, a command, or an object that the project defines.
@@ -122,12 +129,13 @@ Done when: the output has "Wrote .sternly.json" and "Wrote docs/ste-terms.tsv".
 - **Common word.** A general English word. Its place is the text, with an approved word, and `sternly word <word>` gives the alternatives that the dictionary has. A term list that approves common words makes the check worth nothing.
 - **Not sure.** Read the first place of the word. If the group is still not clear, the word is in this group.
 
-Show the names and the nouns of the field as two tables (term, category, note) and the common words as a list. Ask the user about each table: approve it, change it, or approve nothing. Then change `docs/ste-terms.tsv`:
+Show the names and the nouns of the field as two tables (term, category, note) and the common words as a list. Ask the user about each table: approve it, change it, or approve nothing. Then change the term list:
 
 - An approved name: remove the `# ` and write the three fields, with a tab between them. Example: `Postgres<TAB>TN rule 1.5 category 19<TAB>database system`. A technical verb starts with `TV rule 1.12 category`.
 - A common word: delete the line.
 - A word of the group "Not sure": the comment line stays.
 - When no candidate line stays, delete the three comment lines of the header that tell about the candidates.
+- When the candidate lines are in the output of `sternly init`, add only the lines of the approved names, at the end of the file.
 
 Done when: each candidate line is approved by the user, deleted, or a comment, and `sternly word test` exits with 0 or 1. Exit code 2 means that the config or the term list is not correct.
 
@@ -139,7 +147,7 @@ When the hook checks files that are there, run `sternly lint <files> --brief` on
 - the number of approved terms, and the words of the group "Not sure"
 - the number of errors in the checked files at this time, or that no checked file is there. The errors can stay: the hook stops only an error that a change adds.
 
-After step 3, the report has only the first item and the errors.
+After step 3 with no step 7, the report has only the first item and the errors.
 
 Then ask one question, with the question tool when you have one. The user can accept each option, all, or none:
 
