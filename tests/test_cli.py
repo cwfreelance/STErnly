@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for `sternly word` and `sternly init`. Run: python3 tests/test_cli.py
+"""Tests for `sternly word`, `sternly lint`, and `sternly init`. Run: python3 tests/test_cli.py
 
 The tests need git and Python only. They use the small dictionary of fixture.py (not the dictionary of
 the standard), and git repos in a temporary folder.
@@ -149,6 +149,54 @@ check("word: outside a repo it uses the dictionary only", code == 0 and "show: a
 
 code, out = sternly(WORDS, "word", "show", env=NO_DICT)
 check("word: a missing dictionary gives exit code 2", code == 2 and "sternly build-dictionary <PDF>" in out, out)
+
+
+# ---------- sternly lint ----------
+
+def lint_levels(cwd, *args):
+    """sternly lint --json: type of finding -> the severities of its findings."""
+    code, out = sternly(cwd, "lint", *args, "--json")
+    try:
+        found = json.loads(out)["files"][0]["findings"]
+    except ValueError:
+        return out
+    levels = {}
+    for f in found:
+        levels.setdefault(f["type"], []).append(f["severity"])
+    return levels
+
+
+EXTRA = "Acme\tTN rule 1.5 category 19\tcompany\n"
+LEVEL_DOC = "The test shows the endpoint. It's good.\n"
+STRICT = {"not-in-dictionary": ["error"], "contraction": ["check"]}
+STANDARD = {"not-in-dictionary": ["check"], "contraction": ["error"]}
+LEVEL = make_repo("level", {
+    ".sternly.json": json.dumps({"level": "strict", "rule-levels": {"contraction": "check"}}),
+    "extra.tsv": EXTRA, "GLOSSARY.md": "**Ledger**: a list of records.\n", "docs/a.md": LEVEL_DOC,
+})
+for args in [[], ["--terms", "extra.tsv"], ["--terms=extra.tsv"], ["--allow", "extra.tsv"],
+             ["--glossary", "GLOSSARY.md"], ["--dictionary", str(DICT)]]:
+    got = lint_levels(LEVEL, *args, "docs/a.md")
+    check("lint: the level and the rule-levels of the config apply: "
+          + (" ".join(args).replace(str(DICT), "DICT") or "no option"), got == STRICT, got)
+got = lint_levels(LEVEL, "--terms", "extra.tsv", "--level", "standard", "docs/a.md")
+check("lint: --level on the command line has priority over the config", got == STANDARD, got)
+got = lint_levels(LEVEL, "--terms", "extra.tsv", "--rule", "contraction=error", "docs/a.md")
+check("lint: --rule on the command line has priority over the config", got == STANDARD, got)
+
+BAD_LEVEL = make_repo("badlevel", {".sternly.json": json.dumps({"level": "loose"}), "extra.tsv": EXTRA,
+                                   "docs/a.md": LEVEL_DOC})
+code, out = sternly(BAD_LEVEL, "lint", "--terms", "extra.tsv", "docs/a.md")
+check("lint: a config that is not correct stops the command, also with --terms", code != 0
+      and "sternly: the config is not correct." in out and '"level"' in out, out)
+
+(tmp / "extra.tsv").write_text(EXTRA)
+(tmp / "a.md").write_text(LEVEL_DOC)
+got = lint_levels(tmp, "--terms", "extra.tsv", "a.md")
+check("lint: outside a repo, --terms works as before", got == STANDARD, got)
+NO_CONFIG = make_repo("noconfig", {"extra.tsv": EXTRA, "docs/a.md": LEVEL_DOC})
+got = lint_levels(NO_CONFIG, "--terms", "extra.tsv", "docs/a.md")
+check("lint: in a repo with no config, --terms works as before", got == STANDARD, got)
 
 
 # ---------- sternly init ----------
