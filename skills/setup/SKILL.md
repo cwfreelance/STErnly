@@ -10,7 +10,7 @@ Work at the top level of the git repo. A step is complete when its "Done when" l
 
 ## 1. Examine the computer and the repo
 
-- `git rev-parse --show-toplevel` gives the current directory.
+- At the top level of a git repo, `git rev-parse --show-toplevel` gives the current directory.
 - Run `sternly word test`. Read the exit code and the output:
   - 0 or 1: the dictionary is there.
   - 2, and the output starts with `sternly: the dictionary is not there (<path>)`: the dictionary is missing. Keep the path for step 2.
@@ -19,11 +19,12 @@ Work at the top level of the git repo. A step is complete when its "Done when" l
 
 Then go on:
 
-- Dictionary missing: do step 2 first.
+- Dictionary missing: do step 2 first. A repo is not necessary for it.
+- `git rev-parse` gives an error or a different directory: setup cannot write a config here. Tell the user to start Claude Code at the top level of the repo, and to type `/sternly:setup` there. Stop.
 - The repo has a `.sternly.json`: do step 3, then step 8. Step 3 can send you to step 7 first.
 - The repo has no `.sternly.json`: do steps 4 to 8.
 
-Done when: you know which of the three results `sternly word test` gave, and if the repo has a `.sternly.json`.
+Done when: you know which of the three results `sternly word test` gave, and if the repo has a `.sternly.json`. You also know if the current directory is the top level of a git repo.
 
 ## 2. Make the dictionary
 
