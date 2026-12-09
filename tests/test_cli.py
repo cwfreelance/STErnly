@@ -370,7 +370,8 @@ terms = (NODICT / "docs/ste-terms.tsv").read_text() if (NODICT / "docs/ste-terms
 check("init: with no dictionary it writes the config and only the header", code == 0
       and (NODICT / ".sternly.json").is_file() and terms and "category ?\t" not in terms
       and all(l.startswith("#") for l in terms.splitlines()), terms)
-check("init: with no dictionary it says how to make it", "sternly build-dictionary <PDF>" in out, out)
+check("init: with no dictionary it tells the two ways to make it", "The dictionary is not there (" in out
+      and "/sternly:setup" in out and "sternly build-dictionary <PDF>" in out, out)
 
 # A relative "dictionary" starts at the main worktree, as for the hook. Only the main worktree has the file.
 WT_MAIN = fresh("wtmain", {".sternly.json": json.dumps({"dictionary": "local/dictionary.json"}), ".gitignore": "local/\n"})

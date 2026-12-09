@@ -233,8 +233,8 @@ def main(argv):
 
     steps = []
     if lex is None:
-        steps.append(f"The dictionary is not at {dict_path}. Make it from your PDF of ASD-STE100 Issue 9: "
-                     "sternly build-dictionary <PDF>")
+        steps.append(f"The dictionary is not there ({dict_path}). In Claude Code, type /sternly:setup to make it "
+                     "from your PDF of ASD-STE100 Issue 9. In a terminal: sternly build-dictionary <PDF>")
         if target not in kept:
             steps.append(f"Then remove {target} and run sternly init again to get the candidates.")
         elif terms:
