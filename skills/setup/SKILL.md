@@ -12,7 +12,7 @@ Work at the top level of the git repo. A step is complete when its "Done when" l
 
 - `git rev-parse --show-toplevel` gives the current directory.
 - `sternly word test` exits with 0 or 1. Exit code 2 means that the dictionary is missing. Only the user has the PDF of the standard: tell the user to do step 2 of "Get started" in the README of STErnly, and stop.
-- The repo has no `.sternly.json`. If it has one, setup writes over nothing: show the file to the user, ask what to change, change only that in the file, run `sternly lint <one Markdown file> --brief` to make sure that the config is correct, and stop.
+- The repo has no `.sternly.json`. If it has one, setup writes over nothing: show the file to the user, ask what to change, change only that in the file, run `sternly word test` to make sure that the config is correct (exit code 2 means that it is not), and stop.
 
 Done when: the dictionary is there and the repo has no `.sternly.json`.
 
@@ -24,7 +24,9 @@ Read only. Run `git ls-files '*.md'` and make three lists:
 - the Markdown files at the top level
 - the glossary files: `GLOSSARY.md`, `CONTEXT.md`, or a file with `glossary` in its name, when the file defines terms in bold (`**Term**`). Read the file to make sure.
 
-Done when: you can name each folder, each top-level file, and each glossary file.
+The survey has only the files that git tracks. When it has no Markdown file, tell the user, and in step 3 offer `docs/**/*.md` and `**/*.md` for the files that come later.
+
+Done when: you can name each folder, each top-level file, and each glossary file, or you know that the repo has none.
 
 ## 3. Ask the user
 
@@ -47,6 +49,7 @@ sternly init --files '<glob>' --mode <mode> --level <level> --glossary <file>
 
 - Give `--files` one time for each glob. For "None", give `--no-files` and no `--mode`.
 - Give `--glossary` one time for each file that the user accepted. When the user accepted none, give `--no-glossary`.
+- `standard` is the default level, so the config has no `level` key for it.
 
 Done when: the output has "Wrote .sternly.json" and "Wrote docs/ste-terms.tsv".
 
@@ -64,15 +67,15 @@ Show the technical names as a table (term, category, note) and the common words 
 - A common word: delete the line.
 - A word of the group "Not sure": the comment line stays.
 
-Done when: each candidate line is approved by the user, deleted, or a comment, and `sternly lint <one checked file> --brief` gives no message about the config or the term list.
+Done when: each candidate line is approved by the user, deleted, or a comment, and `sternly word test` exits with 0 or 1. Exit code 2 means that the config or the term list is not correct.
 
 ## 6. Report
 
-Run `sternly lint --brief` on the files that the hook checks, and tell the user:
+When the hook checks files that are there, run `sternly lint <files> --brief` on them. Tell the user:
 
 - the files that the hook checks, the mode, the level, and the glossary files
 - the number of approved terms, and the words of the group "Not sure"
-- the number of errors in the checked files at this time. They can stay: the hook stops only an error that a change adds.
+- the number of errors in the checked files at this time, or that no checked file is there. The errors can stay: the hook stops only an error that a change adds.
 - the next step: commit `.sternly.json` and `docs/ste-terms.tsv`
 
 The commit and the correction of old text are for the user to request.
