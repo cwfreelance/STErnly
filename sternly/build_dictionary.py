@@ -19,25 +19,29 @@ How the parse works
 
 Run: python3 build_dictionary.py PDF [--out PATH] [--page N]
 PDF is your copy of ASD-STE100 Issue 9. --page prints the parsed entries of one page for a spot
-check and does not write the file. This script needs pymupdf (see README.md, Get started); the linter
-does not.
+check and does not write the file.
+
+This script needs pymupdf; the linter does not. When Python cannot import pymupdf, the script gets
+it for this one run and installs nothing in your Python. It runs again with uv when uv is on the
+PATH, else in a virtual environment in a temporary folder that it removes after the run. It prints
+one line that tells which way it uses.
 """
 import argparse
 import json
+import os
 import pathlib
 import re
+import shutil
+import subprocess
 import sys
-
-try:
-    import pymupdf
-except ImportError:
-    sys.exit("build-dictionary needs pymupdf. Run it with uv, which gets pymupdf for this one run:\n"
-             "  uv run --no-project --with pymupdf python <path of STErnly>/bin/sternly build-dictionary <PDF>")
+import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from paths import DICT_PATH  # noqa: E402
 FIRST, LAST = 149, 434
+AGAIN = "STERNLY_PYMUPDF_RUN"  # set in the run that run_with_pymupdf starts: that run starts no more runs
+NETWORK = "Make sure that this computer can connect to the network (pypi.org), then do the command again."
 POS_ALL = ("n", "v", "adj", "adv", "pron", "art", "prep", "conj", "TN", "TV")
 POS_RE = re.compile(r"\((n|v|adj|adv|pron|art|prep|conj|TN|TV)\)")
 
@@ -524,6 +528,41 @@ def parse_categories(doc):
     return {"technical_nouns": nouns, "technical_verbs": verbs}
 
 
+def run_with_pymupdf():
+    """This Python has no pymupdf. Get pymupdf for this one run and run this script again with it.
+    Install nothing in the Python of the user. Return the exit code of that run, or a message when
+    pymupdf is not available."""
+    if os.environ.get(AGAIN):
+        return ("build-dictionary: the Python that uv or the virtual environment gave has no pymupdf. Install "
+                "pymupdf in a virtual environment and run sternly build-dictionary in it.")
+    again = ["-W", "ignore", str(pathlib.Path(__file__).resolve())] + sys.argv[1:]
+    env = dict(os.environ, **{AGAIN: "1"})
+    uv = shutil.which("uv")
+    if uv:
+        print("build-dictionary: this Python has no pymupdf. uv gets it for this one run.", flush=True)
+        uv_run = [uv, "run", "--no-project", "--with", "pymupdf", "python"]
+        if subprocess.call(uv_run + ["-c", "import pymupdf"]) != 0:
+            return f"build-dictionary: uv did not get pymupdf (the message of uv is above). {NETWORK}"
+        return subprocess.call(uv_run + again, env=env)
+    print("build-dictionary: this Python has no pymupdf, and uv is not on the PATH. A virtual environment in a "
+          "temporary folder gets it for this one run.", flush=True)
+    d = tempfile.mkdtemp(prefix="sternly-pymupdf-")
+    # An old pip leaves files in the temporary folder of the system. With this TMPDIR they go with d.
+    pip_env = dict(os.environ, TMPDIR=d)
+    try:
+        if subprocess.call([sys.executable, "-m", "venv", d], env=pip_env) != 0:
+            return ("build-dictionary: Python did not make a virtual environment. Install uv "
+                    "(https://docs.astral.sh/uv/), or the venv module of your Python (on Debian and Ubuntu: "
+                    "sudo apt install python3-venv). Then do the command again.")
+        py = os.path.join(d, "bin", "python")
+        if subprocess.call([py, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "pymupdf"],
+                           env=pip_env) != 0:
+            return f"build-dictionary: pip did not get pymupdf (the message of pip is above). {NETWORK}"
+        return subprocess.call([py] + again, env=env)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Make dictionary.json from your PDF of ASD-STE100 Issue 9.")
     ap.add_argument("pdf", help="the PDF of ASD-STE100 Issue 9")
@@ -532,6 +571,10 @@ def main():
     args = ap.parse_args()
     if not pathlib.Path(args.pdf).is_file():
         sys.exit(f"{args.pdf}: not found")
+    try:
+        import pymupdf
+    except ImportError:
+        sys.exit(run_with_pymupdf())
     doc = pymupdf.open(args.pdf)
     if doc.page_count < LAST:
         sys.exit(f"{args.pdf} has {doc.page_count} pages. Issue 9 has its dictionary on PDF pages {FIRST}-{LAST}: "
