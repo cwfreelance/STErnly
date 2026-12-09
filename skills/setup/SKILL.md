@@ -152,11 +152,11 @@ After step 3 with no step 7, the report has only the first item and the errors.
 Then ask one question, with the question tool when you have one. The user can accept each option, all, or none:
 
 - **Commit the setup.** Offer it when setup wrote or changed a file: name the files and the current branch.
-- **Write the git hooks.** `sternly install-git-hook` writes the `pre-commit` and `commit-msg` hooks of this clone, so that a commit from a terminal gets the same check as a commit of Claude. The hooks stop a commit only for a file in `block` mode, and for the commit message when the config has `"commit-messages": true`. Recommend it when the config has one of the two.
+- **Write the git hooks.** `sternly install-git-hook` writes the `pre-commit` and `commit-msg` hooks of this clone, so that a commit from a terminal gets the same check as a commit of Claude. The hooks stop a commit only for a file in `block` mode, and for the commit message when the config has `"commit-messages": true`. Recommend it when the config has one of the two. The hooks have the path of the plugin. After an update moves the plugin, the hooks stop each commit, and this command repairs them.
 
 Do only what the user accepted:
 
 - Commit: run `git add <files>`, then `git commit -m "Set up STErnly" -- <files>`. The file names after `--` keep the other staged changes out of the commit. When a hook stops the commit, show its message to the user.
-- Git hooks: run `sternly install-git-hook`. For each hook it prints `wrote <path>`, `<path> has the STErnly line already`, or `<path> is there already and was not changed` with a line to add. Tell the user the result. Add a line to a hook file that is there only when the user tells you to.
+- Git hooks: run `sternly install-git-hook`. For each hook it prints `wrote <path>`, `replaced the STErnly line of <path>`, `<path> has the STErnly line already`, or `<path> is there already and was not changed` with a line to add. Tell the user the result. The last text is for a hook file that has no STErnly line. Add the line to that file only when the user tells you to.
 
 Done when: you told the user the report and did each next step that the user accepted. The correction of old text is for the user to request.

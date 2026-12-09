@@ -1307,7 +1307,8 @@ def commit_check(cmd, cwd):
 
 def git_hook(name, args):
     """git-pre-commit and git-commit-msg <file> are the work of the two git hooks: they print the
-    errors and give exit code 1. install-git-hook writes the two hook files of the repo."""
+    errors and give exit code 1. install-git-hook writes the two hook files of the repo. In a hook
+    file that is there, it replaces only a STErnly line that has a different path of the plugin."""
     cwd = os.getcwd()
     if name == "git-pre-commit":
         problems = commit_problems(cwd)
@@ -1340,7 +1341,21 @@ def git_hook(name, args):
             f.write_text(f"#!/bin/sh\n# STErnly: the STE check, for a commit that Claude Code does not make.\n{line}\n")
             f.chmod(0o755)
             print(f"wrote {f}")
-        elif str(me) in f.read_text(errors="replace"):
+            continue
+        # A line that this command wrote, with the path that the plugin had at that time.
+        own = re.compile(r'python3 "[^"]*guard\.py" ' + re.escape(work) + r" \|\| exit 1")
+        text, kept, n = f.read_text(errors="surrogateescape"), [], 0
+        for l in text.split("\n"):
+            if own.fullmatch(l):
+                n += 1
+                if n > 1:
+                    continue
+                l = line
+            kept.append(l)
+        if "\n".join(kept) != text:
+            f.write_text("\n".join(kept), errors="surrogateescape")
+            print(f"replaced the STErnly line of {f}")
+        elif str(me) in text:
             print(f"{f} has the STErnly line already")
         else:
             print(f"{f} is there already and was not changed. Add this line to it:\n  {line}")
