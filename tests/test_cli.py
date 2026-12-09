@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Tests for `sternly word`, `sternly lint`, and `sternly init`. Run: python3 tests/test_cli.py
+"""Tests for `sternly word`, `sternly lint`, `sternly init`, and `sternly build-dictionary`.
+Run: python3 tests/test_cli.py
 
 The tests need git and Python only. They use the small dictionary of fixture.py (not the dictionary of
-the standard), and git repos in a temporary folder.
+the standard), and git repos in a temporary folder. The tests of build-dictionary need no network and
+no PDF: they use a fake pymupdf, a fake uv, and a fake wheel.
 """
 import json
 import os
@@ -11,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
@@ -453,6 +456,100 @@ sternly(MANY, "init")
 rows = [l for l in (MANY / "docs/ste-terms.tsv").read_text().splitlines() if "category ?" in l]
 check("init: 60 candidates at most", len(rows) == 60 and rows[0].startswith(f"# {name(0)}\t")
       and rows[-1].startswith(f"# {name(59)}\t"), rows[:2] + rows[-2:])
+
+
+# ---------- sternly build-dictionary, in a Python that has no pymupdf ----------
+
+BD = tmp / "build"
+FAKE = BD / "fake"
+FAKE.mkdir(parents=True)
+# A pymupdf.py on PYTHONPATH hides a real pymupdf. In the run that build-dictionary starts again, it is a
+# fake pymupdf: open() tells which Python runs it.
+(FAKE / "pymupdf.py").write_text(
+    "import os\nimport sys\n\n"
+    "if not os.environ.get('STERNLY_PYMUPDF_RUN'):\n"
+    "    raise ImportError(\"No module named 'pymupdf'\")\n\n\n"
+    "def open(path):\n"
+    "    sys.exit(f'fake pymupdf in {sys.prefix}: {path}')\n")
+NO_PYMUPDF = BD / "nopymupdf"
+NO_PYMUPDF.mkdir()
+(NO_PYMUPDF / "pymupdf.py").write_text("raise ImportError(\"No module named 'pymupdf'\")\n")
+NO_VENV = BD / "novenv"
+NO_VENV.mkdir()
+(NO_VENV / "venv.py").write_text("import sys\nsys.exit(\"No module named 'venv'\")\n")
+WHEELS = BD / "wheels"
+WHEELS.mkdir()
+with zipfile.ZipFile(str(WHEELS / "pymupdf-0.0.1-py3-none-any.whl"), "w") as z:
+    info = "pymupdf-0.0.1.dist-info/"
+    z.writestr(info + "METADATA", "Metadata-Version: 2.1\nName: pymupdf\nVersion: 0.0.1\n")
+    z.writestr(info + "WHEEL", "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+    z.writestr(info + "RECORD", f"{info}METADATA,,\n{info}WHEEL,,\n{info}RECORD,,\n")
+PDF = BD / "standard.pdf"
+PDF.write_text("not a PDF\n")
+OUT = BD / "out.json"
+SCRIPT = ROOT / "sternly" / "build_dictionary.py"
+
+
+def fake_uv(code):
+    """A folder for PATH with a fake uv. It writes STERNLY_PYMUPDF_RUN and its arguments to a log, and
+    gives this exit code."""
+    d = pathlib.Path(tempfile.mkdtemp(dir=str(BD)))
+    (d / "uv").write_text(f'#!/bin/sh\necho "$STERNLY_PYMUPDF_RUN|$*" >> "{d}/log"\nexit {code}\n')
+    (d / "uv").chmod(0o755)
+    return d
+
+
+def uv_calls(d):
+    return (d / "log").read_text().splitlines() if (d / "log").is_file() else []
+
+
+def build(path, pdf=PDF, **env):
+    """sternly build-dictionary with only `path` on PATH and pip with no network. (code, output, the
+    files that the run left in its temporary folder)."""
+    temp = pathlib.Path(tempfile.mkdtemp(dir=str(BD)))
+    env = dict(ENV, PATH=str(path), TMPDIR=str(temp), PIP_NO_INDEX="1", **env)
+    env.setdefault("PYTHONPATH", str(FAKE))
+    code, out = sternly(BD, "build-dictionary", str(pdf), "--out", str(OUT), env=env)
+    return code, out, sorted(p.name for p in temp.iterdir())
+
+
+UV = fake_uv(0)
+code, out, left = build(UV)
+check("build-dictionary: with no pymupdf, uv gets it, then runs the script again with it", code == 0
+      and "uv gets it for this one run" in out and uv_calls(UV) == [
+          "|run --no-project --with pymupdf python -c import pymupdf",
+          f"1|run --no-project --with pymupdf python -W ignore {SCRIPT} {PDF} --out {OUT}"], f"{uv_calls(UV)}\n{out}")
+
+UV_FAILS = fake_uv(1)
+code, out, left = build(UV_FAILS)
+check("build-dictionary: when uv cannot get pymupdf, it tells the cause and what to do", code == 1
+      and "uv did not get pymupdf" in out and "network" in out and len(uv_calls(UV_FAILS)) == 1, out)
+
+UV2 = fake_uv(0)
+code, out, left = build(UV2, STERNLY_PYMUPDF_RUN="1", PYTHONPATH=str(NO_PYMUPDF))
+check("build-dictionary: the run that it starts again does not start it again", code == 1
+      and "has no pymupdf. Install pymupdf in a virtual environment" in out and uv_calls(UV2) == [], out)
+
+UV3 = fake_uv(0)
+code, out, left = build(UV3, pdf=BD / "missing.pdf")
+check("build-dictionary: it examines the arguments before it gets pymupdf", code == 1
+      and "missing.pdf: not found" in out and uv_calls(UV3) == [], out)
+
+NO_UV = pathlib.Path(tempfile.mkdtemp(dir=str(BD)))
+code, out, left = build(NO_UV, PIP_FIND_LINKS=str(WHEELS))
+check("build-dictionary: with no uv, a virtual environment in a temporary folder gets pymupdf, and the "
+      "folder goes away after the run", "A virtual environment in a temporary folder gets it" in out
+      and "fake pymupdf in " in out and "sternly-pymupdf-" in out and f": {PDF}" in out and left == [],
+      f"{left}\n{out}")
+
+code, out, left = build(NO_UV)
+check("build-dictionary: when pip cannot get pymupdf, it tells the cause and what to do", code == 1
+      and "pip did not get pymupdf" in out and "network" in out and left == [], f"{left}\n{out}")
+
+code, out, left = build(NO_UV, PYTHONPATH=f"{FAKE}{os.pathsep}{NO_VENV}")
+check("build-dictionary: when Python cannot make a virtual environment, it tells the cause and what to do",
+      code == 1 and "did not make a virtual environment" in out and "Install uv" in out and left == [],
+      f"{left}\n{out}")
 
 shutil.rmtree(tmp)
 print(f"\n{total - failed} of {total} tests passed")

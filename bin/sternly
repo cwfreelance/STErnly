@@ -28,7 +28,10 @@ init               At the top level of a git repo: write .sternly.json and the t
                    (sternly init --help). In Claude Code, /sternly:setup asks you for them.
 install-git-hook   Write the pre-commit and commit-msg hooks of the repo, for a commit that Claude Code
                    does not make. Do it again after an update moves the plugin.
-build-dictionary   Make the dictionary from your PDF of ASD-STE100 Issue 9 (needs pymupdf).
+build-dictionary   Make the dictionary from your PDF of ASD-STE100 Issue 9. When Python has no pymupdf, it
+                   gets pymupdf for this one run and installs nothing in your Python: with uv when uv is
+                   on the PATH, else in a virtual environment in a temporary folder. In Claude Code,
+                   /sternly:setup finds the PDF and makes the dictionary.
 """
 import os
 import pathlib
