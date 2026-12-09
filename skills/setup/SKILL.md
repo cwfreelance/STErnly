@@ -57,15 +57,18 @@ Done when: the output has "Wrote .sternly.json" and "Wrote docs/ste-terms.tsv".
 
 `docs/ste-terms.tsv` has the candidates: the words of the Markdown files that are not in the dictionary. Each candidate is a comment line with its number of uses and the first place where it occurs. Put each candidate in one group:
 
-- **Technical name.** The name of a product, a company, a tool, a protocol, a file format, a command, or an object that the project defines. Give it a category from `sternly categories` and a note of a few words that tells what it is.
+- **Technical name.** A noun that one of the categories of `sternly categories` permits. Give it that category and a note of a few words that tells what it is. Keep two lists:
+  - **Names**: a product, a company, a tool, a protocol, a file format, a command, or an object that the project defines.
+  - **Nouns of the field**: a general noun of the technical field, such as `endpoint`, for which `sternly word` gives no approved alternative.
 - **Common word.** A general English word. Its place is the text, with an approved word, and `sternly word <word>` gives the alternatives that the dictionary has. A term list that approves common words makes the check worth nothing.
 - **Not sure.** Read the first place of the word. If the group is still not clear, the word is in this group.
 
-Show the technical names as a table (term, category, note) and the common words as a list. Ask the user to approve the table, to change it, or to approve nothing. Then change `docs/ste-terms.tsv`:
+Show the names and the nouns of the field as two tables (term, category, note) and the common words as a list. Ask the user about each table: approve it, change it, or approve nothing. Then change `docs/ste-terms.tsv`:
 
 - An approved name: remove the `# ` and write the three fields, with a tab between them. Example: `Postgres<TAB>TN rule 1.5 category 19<TAB>database system`. A technical verb starts with `TV rule 1.12 category`.
 - A common word: delete the line.
 - A word of the group "Not sure": the comment line stays.
+- When no candidate line stays, delete the three comment lines of the header that tell about the candidates.
 
 Done when: each candidate line is approved by the user, deleted, or a comment, and `sternly word test` exits with 0 or 1. Exit code 2 means that the config or the term list is not correct.
 
