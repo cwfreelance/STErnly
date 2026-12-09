@@ -38,7 +38,9 @@ ENTRIES = [
 def write_dictionary(path):
     path.write_text(json.dumps({
         "source": "STErnly test data. This is not the dictionary of ASD-STE100.",
-        "entries": ENTRIES, "categories": {"technical_nouns": [], "technical_verbs": []}, "parse_problems": [],
+        "entries": ENTRIES, "parse_problems": [],
+        "categories": {"technical_nouns": [{"category": "1", "title": "Names of test data", "page": 0, "examples": []}],
+                       "technical_verbs": [{"category": "1 a)", "title": "Verbs of test data", "page": 0, "examples": []}]},
     }))
 
 

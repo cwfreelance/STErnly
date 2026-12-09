@@ -1,6 +1,7 @@
 """word.py: tell if a word is approved in the dictionary, before you write it.
 
 Usage: sternly word WORD [MORE ...]      (put a phrase in quotes: sternly word "make sure")
+       sternly categories                (the categories of technical names, for a term list)
 
 For each word it prints the result and the dictionary entries:
     approved        the word, or a form of it that the dictionary lists, is approved
@@ -115,10 +116,22 @@ def word_result(lex, word):
     return False, NOT_IN, []
 
 
+def print_categories(data):
+    """The categories of technical names that the dictionary file has, for the category field of a
+    term list."""
+    cats = data.get("categories") or {}
+    for key, name, rule, tag in (("technical_nouns", "Technical nouns", "1.5", "TN"),
+                                 ("technical_verbs", "Technical verbs", "1.12", "TV")):
+        print(f"{name}. In the term list: {tag} rule {rule} category <number>")
+        for c in cats.get(key) or []:
+            print(f"  {c['category']:<5} {c['title']}")
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0 if argv else 2
+    categories = argv == ["--categories"]
     repo = guard.repo_at(os.getcwd())
     try:
         rules = guard.rules_of(repo, repo.here) if repo else None
@@ -127,7 +140,11 @@ def main(argv):
         return 2
     dict_path = rules.dictionary if rules else L.DICT_PATH
     try:
-        lex = L.Lexicon(json.loads(pathlib.Path(dict_path).read_text()))
+        data = json.loads(pathlib.Path(dict_path).read_text())
+        if categories:
+            print_categories(data)
+            return 0
+        lex = L.Lexicon(data)
     except FileNotFoundError:
         print(f"sternly: {dict_path} not found. Make the dictionary from your PDF of ASD-STE100 Issue 9: "
               "sternly build-dictionary <PDF>", file=sys.stderr)

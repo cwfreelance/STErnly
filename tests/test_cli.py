@@ -205,6 +205,60 @@ check("init: with no dictionary it writes the config and only the header", code 
       and all(l.startswith("#") for l in terms.splitlines()), terms)
 check("init: with no dictionary it says how to make it", "sternly build-dictionary <PDF>" in out, out)
 
+check("init: with folders that have Markdown, it does not say that the hook checks no file",
+      "checks no Markdown file" not in sternly(fresh("withfolders"), "init")[1])
+
+EMPTY = make_repo("empty", {"x.txt": "x\n"})
+code, out = sternly(EMPTY, "init")
+check("init: with no files key, the next steps say that the hook checks no Markdown file", code == 0
+      and "The hook checks no Markdown file" in out and '"files": ["docs/**/*.md"]' in out, out)
+
+OPTS = fresh("opts", {"CONTEXT.md": "**Ledger**: a test.\n"})
+code, out = sternly(OPTS, "init", "--files", "docs/**/*.md", "--files", "*.md", "--mode", "block",
+                    "--level", "lite", "--glossary", "CONTEXT.md")
+cfg = json.loads((OPTS / ".sternly.json").read_text()) if (OPTS / ".sternly.json").is_file() else {}
+check("init: the options give the files, the mode, the level, and the glossary", code == 0 and cfg == {
+    "terms": ["docs/ste-terms.tsv"], "glossary": ["CONTEXT.md"], "level": "lite",
+    "files": [{"paths": ["docs/**/*.md", "*.md"], "mode": "block"}],
+    "records": {"limits": {"pr-body": 300, "issue-body": 400, "comment": 120}}}, f"{code} {cfg}\n{out}")
+terms = (OPTS / "docs/ste-terms.tsv").read_text() if (OPTS / "docs/ste-terms.tsv").is_file() else ""
+check("init: a term of the glossary of --glossary is not a candidate", "Ledger" not in terms and "Kubernetes" in terms, terms)
+code2, out2 = sternly(OPTS, "lint", "docs/guide.md", "--brief")
+check("init: the hook and the linter can read the config that the options give", code2 in (0, 1)
+      and "not correct" not in out2, out2)
+
+NOFILES = fresh("nofiles")
+code, out = sternly(NOFILES, "init", "--no-files", "--level", "standard")
+cfg = json.loads((NOFILES / ".sternly.json").read_text())
+check("init --no-files: no files key and no level key for standard", code == 0 and "files" not in cfg
+      and "level" not in cfg and "The hook checks no Markdown file" in out, f"{cfg}\n{out}")
+
+NOGLOSS = fresh("nogloss", {"GLOSSARY.md": "**Ledger**: a test.\n"})
+code, out = sternly(NOGLOSS, "init", "--no-glossary")
+cfg = json.loads((NOGLOSS / ".sternly.json").read_text())
+check("init --no-glossary: no glossary key when GLOSSARY.md is there, and its term is a candidate", code == 0
+      and "glossary" not in cfg and "Ledger" in (NOGLOSS / "docs/ste-terms.tsv").read_text(), f"{cfg}\n{out}")
+
+code, out = sternly(HAS_CONFIG, "init", "--files", "docs/*.md", "--level=strict")
+check("init: options with a config that is there change nothing, and it says so", code == 0
+      and (HAS_CONFIG / ".sternly.json").read_text() == "{}\n" and "--files, --level changed nothing" in out, out)
+
+for args, needle in [(["--mode", "stop"], "invalid choice"), (["--level", "loose"], "invalid choice"),
+                     (["--files", "a.md", "--no-files"], "not the two"), (["--glossary", "missing.md"], "is not there"),
+                     (["--glossary", "README.md", "--no-glossary"], "not the two"),
+                     (["--frobnicate"], "unrecognized arguments")]:
+    BAD = fresh("bad" + str(total))
+    code, out = sternly(BAD, "init", *args)
+    check("init: an option that is not correct gives exit code 2 and writes nothing: " + " ".join(args),
+          code == 2 and needle in out and not (BAD / ".sternly.json").exists(), out)
+
+code, out = sternly(WORDS, "categories")
+check("categories: the technical nouns and the technical verbs of the dictionary", code == 0
+      and "TN rule 1.5 category <number>" in out and "  1     Names of test data" in out
+      and "TV rule 1.12 category <number>" in out and "  1 a)  Verbs of test data" in out, out)
+code, out = sternly(WORDS, "categories", env=NO_DICT)
+check("categories: a missing dictionary gives exit code 2", code == 2 and "build-dictionary" in out, out)
+
 code, out = sternly(FRESH / "docs", "init")
 check("init: refuses a folder that is not the top level", code == 2 and "top level" in out, out)
 

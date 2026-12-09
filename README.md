@@ -90,15 +90,17 @@ Requires macOS or Linux, Python 3.9 or later as `python3`, `git`, and the `gh` C
    /plugin install sternly@sternly
    ```
 
-   The plugin gives you the hook, the `sternly` command on the `PATH` of the Bash tool, and a skill that tells Claude how to write text that passes. The hook does nothing in a repo until the repo has a config file.
+   The plugin gives you the hook, the `sternly` command on the `PATH` of the Bash tool, a skill that sets up a repo, and a skill that tells Claude how to write text that passes. The hook does nothing in a repo until the repo has a config file.
 
-4. Set up a repo. At the top level of the repo:
+4. Set up a repo. In Claude Code, at the top level of the repo:
 
-   ```sh
-   sternly init
+   ```text
+   /sternly:setup
    ```
 
-   It writes `.sternly.json` and a term list, `docs/ste-terms.tsv`, and it writes over no file. The term list has the words of your Markdown files that are not in the dictionary, most frequent first, each as a comment line. Remove the `# ` from each word that is a technical name of your project. Commit the two files.
+   Claude reads the Markdown files of the repo. It asks you which of them the hook checks, what an error does, how strict the check is, and if a glossary file such as `GLOSSARY.md` gives technical names. It writes `.sternly.json` and a term list, `docs/ste-terms.tsv`, and it writes over no file. Then it proposes the technical names of your project for the term list, and adds only the names that you approve. Commit the two files.
+
+   Without the skill, run `sternly init`. It adds each folder that has Markdown to `files`. The hook checks no Markdown file that `files` does not name. The term list has the words of your Markdown files that are not in the dictionary, most frequent first, each as a comment line. Remove the `# ` from each word that is a technical name of your project.
 
 ## Configuration
 
@@ -185,7 +187,8 @@ With the plugin, `sternly` is on the `PATH` of the Bash tool of Claude Code. In 
 | `sternly lint FILE.md` | Checks Markdown files with the config of the repo. `--brief` gives only the findings, `--json` gives JSON, and `--base OLD.md` gives only the errors that the new file adds. |
 | `sternly word WORD` | Tells if a word is approved, and gives the approved alternatives if it is not. Claude can ask before it writes. |
 | `sternly check KIND FILE` | Tells if the hook lets `gh` send the text. The kinds are `pr-body`, `issue-body`, `comment`, and `closing`. |
-| `sternly init` | Writes the config and the term list. `--dry-run` writes nothing. |
+| `sternly init` | Writes the config and the term list. `--dry-run` writes nothing. `--files`, `--mode`, `--level`, and `--glossary` give the values of the config. |
+| `sternly categories` | Prints the categories of technical nouns and technical verbs of the standard, for the term list. |
 | `sternly install-git-hook` | Writes the two git hooks. |
 | `sternly build-dictionary PDF` | Makes the dictionary. |
 
@@ -226,6 +229,7 @@ sternly/
 ├── init.py               sternly init
 └── validate_examples.py  measures the linter on the examples of the standard
 hooks/                    the hook config of the plugin, and its wrapper
+skills/setup/             the skill that sets up a repo
 skills/ste/               the skill that tells Claude how to write STE
 .claude-plugin/           the plugin manifest, the marketplace manifest, and the icon
 examples/                 an example config and an example term list

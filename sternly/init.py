@@ -1,13 +1,26 @@
 """init.py: set up STErnly in a git repo. Run it at the top level of the repo.
 
-Usage: sternly init [--dry-run]
+Usage: sternly init [--dry-run] [--files GLOB ...] [--no-files] [--mode block|report]
+                    [--level strict|standard|lite] [--glossary FILE ...] [--no-glossary]
 
 It writes .sternly.json when the repo has none, and the term list docs/ste-terms.tsv when it is not
 there. It never writes over a file. The term list gets the candidates for technical names: the words
 of the tracked Markdown files that the linter does not find in the dictionary. Each candidate is a
 comment, so that a person must approve it. --dry-run prints what it would write and writes nothing.
-Exit code 0 when it is done, 2 when the directory is not the top level of a git repo.
+
+The options give the values of a new config. With none of them, "files" gets each folder that has
+a tracked Markdown file, in the mode report, and "glossary" gets GLOSSARY.md when it is there.
+--files GLOB      a path glob for "files". Give it one time for each glob.
+--no-files        no "files": the hook checks no Markdown file.
+--mode MODE       the mode of "files": report (the default) or block.
+--level LEVEL     the "level" of the config.
+--glossary FILE   a glossary file for "glossary". Give it one time for each file.
+--no-glossary     no "glossary", also when GLOSSARY.md is there.
+
+Exit code 0 when it is done, 2 when the directory is not the top level of a git repo or an option
+is not correct.
 """
+import argparse
 import collections
 import json
 import os
@@ -46,15 +59,24 @@ def markdown_files(top):
     return [f for f in git_lines(top, "ls-files", "--", "*.md") or [] if (top / f).is_file()]
 
 
-def config_for(top, md):
+def config_for(top, md, opts):
     folders = sorted({f.split("/")[0] for f in md if "/" in f}
                      - SKIP_FOLDERS, key=lambda d: (d != "docs", d))
     folders = [d for d in folders if not d.startswith(".")]
     cfg = {"terms": [TERMS]}
-    if (top / GLOSSARY).is_file():
-        cfg["glossary"] = [GLOSSARY]
-    if folders:
-        cfg["files"] = [{"paths": [f"{d}/**/*.md"], "mode": "report"} for d in folders]
+    glossaries = opts.glossary if opts.glossary is not None else [GLOSSARY] if (top / GLOSSARY).is_file() else []
+    if glossaries:
+        cfg["glossary"] = glossaries
+    if opts.no_files:
+        groups = []
+    elif opts.files is not None:
+        groups = [{"paths": opts.files, "mode": opts.mode}]
+    else:
+        groups = [{"paths": [f"{d}/**/*.md"], "mode": opts.mode} for d in folders]
+    if groups:
+        cfg["files"] = groups
+    if opts.level and opts.level != "standard":
+        cfg["level"] = opts.level
     cfg["records"] = {"limits": {"pr-body": 300, "issue-body": 400, "comment": 120}}
     return cfg
 
@@ -101,11 +123,23 @@ def main(argv):
     if any(a in ("-h", "--help") for a in argv):
         print(__doc__.strip())
         return 0
-    bad = [a for a in argv if a != "--dry-run"]
-    if bad:
-        print(f"sternly init: unknown argument {bad[0]}. Usage: sternly init [--dry-run]", file=sys.stderr)
-        return 2
-    dry = "--dry-run" in argv
+    ap = argparse.ArgumentParser(prog="sternly init", add_help=False)
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--files", action="append", metavar="GLOB")
+    ap.add_argument("--no-files", action="store_true")
+    ap.add_argument("--mode", choices=("block", "report"), default="report")
+    ap.add_argument("--level", choices=("strict", "standard", "lite"))
+    ap.add_argument("--glossary", action="append", metavar="FILE")
+    ap.add_argument("--no-glossary", action="store_true")
+    opts = ap.parse_args(argv)
+    if opts.files and opts.no_files:
+        ap.error("give --files or --no-files, not the two")
+    if opts.glossary and opts.no_glossary:
+        ap.error("give --glossary or --no-glossary, not the two")
+    if opts.no_glossary:
+        opts.glossary = []
+    dry = opts.dry_run
+    given = sorted({a.split("=")[0] for a in argv} & {"--files", "--no-files", "--mode", "--level", "--glossary", "--no-glossary"})
     here = pathlib.Path(os.getcwd()).resolve()
     top = git_lines(here, "rev-parse", "--show-toplevel")
     if not top or pathlib.Path(top[0]).resolve() != here:
@@ -113,6 +147,10 @@ def main(argv):
         return 2
     top = here
     md = markdown_files(top)
+    for g in opts.glossary or []:
+        if not (top / g).is_file():
+            print(f"sternly init: the glossary file {g} is not there.", file=sys.stderr)
+            return 2
 
     old_cfg = None
     if (top / CONFIG).exists():
@@ -121,7 +159,7 @@ def main(argv):
         except ValueError:
             old_cfg = {}
         old_cfg = old_cfg if isinstance(old_cfg, dict) else {}
-    cfg = old_cfg if old_cfg is not None else config_for(top, md)
+    cfg = old_cfg if old_cfg is not None else config_for(top, md, opts)
     glossaries = cfg.get("glossary") or []
     glossaries = [glossaries] if isinstance(glossaries, str) else [g for g in glossaries if isinstance(g, str)]
     terms = cfg.get("terms") or []
@@ -159,6 +197,8 @@ def main(argv):
             print(f"Wrote {rel}{extra}.")
     for rel in kept:
         print(f"Did not touch {rel}: it is there.")
+    if old_cfg is not None and given:
+        print(f"{CONFIG} is there, so {', '.join(given)} changed nothing. Change the file to change the config.")
 
     steps = []
     if lex is None:
@@ -168,6 +208,9 @@ def main(argv):
             steps.append(f"Then remove {TERMS} and run sternly init again to get the candidates.")
     if TERMS not in terms:
         steps.append(f'{CONFIG} does not name {TERMS} in "terms". Add it.')
+    if not cfg.get("files"):
+        steps.append(f'The hook checks no Markdown file, because {CONFIG} has no "files". To check the Markdown '
+                     f'files of docs, add this to {CONFIG}: "files": ["docs/**/*.md"]')
     if TERMS not in kept:
         steps.append(f'Open {TERMS}. For each real technical name, remove the "# " and give the category. '
                      "Delete the other lines.")
