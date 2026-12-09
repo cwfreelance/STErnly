@@ -150,8 +150,20 @@ check("rule-levels: a key that is not known is an error of the config", code == 
 code, out = sternly(tmp, "word", "show")
 check("word: outside a repo it uses the dictionary only", code == 0 and "show: approved" in out, out)
 
+# The skill setup tells a missing dictionary from a config that is not correct by these texts.
+MISSING = ["sternly: the dictionary is not there", "/sternly:setup", "sternly build-dictionary <PDF>"]
 code, out = sternly(WORDS, "word", "show", env=NO_DICT)
-check("word: a missing dictionary gives exit code 2", code == 2 and "sternly build-dictionary <PDF>" in out, out)
+check("word: a missing dictionary gives exit code 2, and the message tells the two ways to make it", code == 2
+      and all(m in out for m in MISSING), out)
+
+code, out = sternly(WORDS, "lint", "GLOSSARY.md", env=NO_DICT)
+check("lint: a missing dictionary gives exit code 2, and the message tells the two ways to make it", code == 2
+      and all(m.replace("sternly: ", "") in out for m in MISSING), out)
+
+BAD_CFG = make_repo("badcfg", {".sternly.json": "{"})
+code, out = sternly(BAD_CFG, "word", "show")
+check("word: a config that is not correct gives exit code 2, with a different message",
+      code == 2 and "the config is not correct" in out and "the dictionary is not there" not in out, out)
 
 
 # ---------- sternly lint ----------
@@ -439,7 +451,7 @@ check("categories: the technical nouns and the technical verbs of the dictionary
       and "TN rule 1.5 category <number>" in out and "  1     Names of test data" in out
       and "TV rule 1.12 category <number>" in out and "  1 a)  Verbs of test data" in out, out)
 code, out = sternly(WORDS, "categories", env=NO_DICT)
-check("categories: a missing dictionary gives exit code 2", code == 2 and "build-dictionary" in out, out)
+check("categories: a missing dictionary gives exit code 2", code == 2 and all(m in out for m in MISSING), out)
 
 code, out = sternly(FRESH / "docs", "init")
 check("init: refuses a folder that is not the top level", code == 2 and "top level" in out, out)
