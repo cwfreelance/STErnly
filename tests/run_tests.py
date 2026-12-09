@@ -532,6 +532,23 @@ def by_hand(name, args, cwd, want_code, needles=()):
 by_hand("install writes two hooks", ["install-git-hook"], MSG, 0, ["hooks/pre-commit", "hooks/commit-msg", "wrote"])
 by_hand("install a second time changes nothing", ["install-git-hook"], MSG, 0, ["has the STErnly line already"])
 by_hand("install in a repo with no config", ["install-git-hook"], NO_CFG, 1, ["not in a git repo that has a .sternly.json"])
+# An update of the plugin moved it: the hook files have the path of the old plugin, and a line of the user.
+ME = str(ROOT / "sternly" / "guard.py")
+HOOKS = pathlib.Path(MSG) / ".git" / "hooks"
+for hook in ("pre-commit", "commit-msg"):
+    (HOOKS / hook).write_text((HOOKS / hook).read_text().replace(ME, "/old/0.2.0/sternly/guard.py") + "echo mine\n")
+by_hand("install after the plugin moved replaces the old line", ["install-git-hook"], MSG, 0,
+        [f"replaced the STErnly line of {HOOKS / 'pre-commit'}", f"replaced the STErnly line of {HOOKS / 'commit-msg'}"])
+text = (HOOKS / "pre-commit").read_text() + (HOOKS / "commit-msg").read_text()
+report("/old/" not in text and text.count(ME) == 2 and text.count("echo mine\n") == 2 and text.count("guard.py") == 2,
+       "git hook: after the plugin moved, each hook file has the new path one time, and keeps the line of the user", repr(text))
+by_hand("install after the replacement changes nothing", ["install-git-hook"], MSG, 0, ["has the STErnly line already"])
+(HOOKS / "commit-msg").write_text("#!/bin/sh\necho mine\n")
+by_hand("install does not change a hook file that has no STErnly line", ["install-git-hook"], MSG, 0,
+        ["commit-msg is there already and was not changed. Add this line to it:", f'python3 "{ME}" git-commit-msg "$1" || exit 1'])
+report((HOOKS / "commit-msg").read_text() == "#!/bin/sh\necho mine\n", "git hook: the hook file of the user did not change")
+(HOOKS / "commit-msg").unlink()
+by_hand("install writes the hook that is not there", ["install-git-hook"], MSG, 0, [f"wrote {HOOKS / 'commit-msg'}"])
 by_hand("pre-commit with no change", ["git-pre-commit"], MSG, 0)
 (pathlib.Path(MSG) / A12).write_text(CLEAN + "\nIt's good.\n")
 by_hand("pre-commit with an added error", ["git-pre-commit"], MSG, 1, [f"{A12} line 5", "contraction"])
