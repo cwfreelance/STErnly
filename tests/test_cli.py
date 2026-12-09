@@ -202,8 +202,20 @@ check("lint: --rule on the command line has priority over the config", got == ST
 BAD_LEVEL = make_repo("badlevel", {".sternly.json": json.dumps({"level": "loose"}), "extra.tsv": EXTRA,
                                    "docs/a.md": LEVEL_DOC})
 code, out = sternly(BAD_LEVEL, "lint", "--terms", "extra.tsv", "docs/a.md")
-check("lint: a config that is not correct stops the command, also with --terms", code != 0
+check("lint: a config that is not correct stops the command with exit code 2, also with --terms", code == 2
       and "sternly: the config is not correct." in out and '"level"' in out, out)
+BAD_RULE_KEY = make_repo("badrulekey", {
+    ".sternly.json": json.dumps({"level": "strict", "rule-levels": {"contractions": "check"}}),
+    "extra.tsv": EXTRA, "GLOSSARY.md": "**Ledger**: a list of records.\n", "docs/a.md": LEVEL_DOC,
+})
+for args in [[], ["--terms", "extra.tsv"], ["--glossary", "GLOSSARY.md"], ["--dictionary", str(DICT)],
+             ["--level", "lite"], ["--rule", "contraction=off"]]:
+    code, out = sternly(BAD_RULE_KEY, "lint", *args, "docs/a.md")
+    check("lint: a key of rule-levels that is not known stops the command with exit code 2: "
+          + (" ".join(args).replace(str(DICT), "DICT") or "no option"), code == 2
+          and "sternly: the config is not correct." in out
+          and '"rule-levels": "contractions" is not a type of finding' in out
+          and 'The nearest known key is "contraction"' in out and "TOTAL" not in out, out)
 
 (tmp / "extra.tsv").write_text(EXTRA)
 (tmp / "a.md").write_text(LEVEL_DOC)
