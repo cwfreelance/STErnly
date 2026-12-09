@@ -15,34 +15,42 @@
 
 ---
 
-STErnly keeps the text that Claude Code writes in [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/) (STE), and keeps it short.
+STErnly is a plugin for Claude Code. It checks the text that Claude writes against [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/) (STE), and against the length limits that you give. When a change adds an error, `gh` or `git commit` does not run, and Claude gets the rule, the line, and the approved words.
 
-ASD-STE100 has a copyright, and this repository has no text of the standard. You make the dictionary file one time from your own PDF.
+The check uses the full dictionary of ASD-STE100 Issue 9, not a prompt with a summary of the rules. Thus it gives the same result each time. ASD-STE100 has a copyright, and this repository has no text of the standard. STErnly makes the dictionary file one time, on your computer, from your own PDF.
 
-## Features
+## Get started
 
-- **It uses the real STE dictionary.** The linter reads the full dictionary of ASD-STE100 Issue 9, which you make from your own copy of the standard: each approved word, each word that is not approved, and the approved alternatives. It is not a prompt with a summary of the rules, and it gives the same result each time.
-- **It enforces length limits.** Your config gives the largest number of words in a PR body, an issue body, and a comment.
-- **It stops the command.** A Claude Code hook checks each PR body, issue, comment, title, and commit message, and the Markdown files that you name. When a change adds an error, `gh` or `git commit` does not run, and Claude gets the rule, the line, and the approved words.
-- **A change can keep the errors that the text had before.** Thus you can use STErnly in a repo with old text.
+You do each step in Claude Code. Requires macOS or Linux, Python 3.9 or later as `python3`, `git`, and the `gh` CLI.
 
-## How it works
+1. **Install the plugin.** Then start a new session.
 
-```mermaid
-sequenceDiagram
-    participant Claude as Claude Code
-    participant Hook as STErnly hook
-    participant Linter as Linter and dictionary
-    participant GitHub
-    Claude->>Hook: gh pr create --body-file body.md
-    Hook->>Linter: the new text, and the text that it replaces
-    Linter-->>Hook: the errors and the length that the change adds
-    alt the change adds no error
-        Hook->>GitHub: the command runs
-    else the change adds an error
-        Hook-->>Claude: the rule, the line, and the approved words
-    end
-```
+   ```text
+   /plugin marketplace add cwfreelance/STErnly
+   /plugin install sternly@sternly
+   ```
+
+2. **Get the PDF.** Get ASD-STE100 **Issue 9** from the [STE downloads page](https://www.asd-ste100.org/STE_downloads.html). ASD gives it free of charge when you complete a form. Only Issue 9 works.
+
+3. **Set up a repo.** At the top level of the repo, type:
+
+   ```text
+   /sternly:setup
+   ```
+
+   Claude does the work, and you make the decisions:
+
+   - Claude finds the PDF in `Downloads`, `Desktop`, or `Documents`, and makes the dictionary. You tell Claude if the file is correct, or give its path.
+   - You tell Claude which Markdown files the hook checks, what an error does, and how strict the check is. If the repo has a glossary file, you tell Claude if it gives technical names.
+   - Claude writes `.sternly.json` and a term list, `docs/ste-terms.tsv`. It changes no file that is there.
+   - Claude proposes the technical names of your project for the term list. It adds only the names that you accept.
+   - Claude offers to commit the files, and to add the same check to commits from [a terminal](#in-a-terminal).
+
+The hook does nothing in a repo that has no `.sternly.json`. To add a repo, type `/sternly:setup` in that repo. If the repo has a `.sternly.json` from a different person, setup keeps it. It makes the dictionary when your computer has none, and changes in the config only what you tell it to change.
+
+The dictionary goes to `~/.local/share/sternly/dictionary.json` (or `$XDG_DATA_HOME/sternly/`). One dictionary is sufficient for all the repos on the computer. Do not commit it and do not give it to other persons. The first time, STErnly can use a network connection to get the library that reads the PDF. It installs nothing in your Python.
+
+## What the hook does
 
 | Event | What the hook examines | Result |
 |---|---|---|
@@ -50,57 +58,13 @@ sequenceDiagram
 | After Claude changes a file of `files` | The errors that the change adds | The hook gives the errors to Claude. It cannot stop the edit. |
 | Before `git commit` | The errors that the change adds to each changed file of a `block` group, and the commit message when the config turns it on | The hook stops the commit. |
 
-- **A change can keep old errors.** The hook compares an edited record with the record on GitHub, and a changed file with the file at `HEAD`. It stops only the errors and the length that the change adds.
+- **A change can keep old errors.** The hook compares an edited record with the record on GitHub, and a changed file with the file at `HEAD`. It stops only the errors and the length that the change adds. Thus you can use STErnly in a repo with old text.
 - **The hook does not examine** code blocks, block quotes, HTML comments, trailer lines of a commit message, and the attribution line of Claude Code.
 - **The hook must read the text.** It stops a command when the text comes from a pipe, from `--fill`, or from a shell variable that it cannot resolve. It tells Claude to write the text to a file and use `--body-file` or `git commit -F`.
-- **A missing dictionary or an incorrect config stops the command.** The message tells Claude to stop and tell you.
+- **A missing dictionary or an incorrect config stops the command.** The message tells Claude to stop and tell you. For a missing dictionary, it tells you to type `/sternly:setup`.
 - **An internal error of the hook stops nothing.** A defect in the hook must not stop your work.
 
 The hook examines a `gh` command when the shell is in the repo, or in a worktree of it. For a command from a different directory (`gh -R owner/repo …`), give the path of the checkout in `~/.config/sternly/repos.json`: `{ "owner/repo": "/path/to/the/checkout" }`.
-
-### Commits that Claude Code does not make
-
-```sh
-sternly install-git-hook
-```
-
-It writes the `pre-commit` and `commit-msg` hooks of the repo, which do the same checks for a commit from your terminal. It changes no hook file that is there: it prints the line to add. The hooks have the path of the plugin, so do this again after an update moves the plugin.
-
-## Get started
-
-Requires macOS or Linux, Python 3.9 or later as `python3`, `git`, and the `gh` CLI.
-
-1. Get ASD-STE100 **Issue 9** from the [STE downloads page](https://www.asd-ste100.org/STE_downloads.html). ASD gives it free of charge when you complete a form.
-
-2. Make the dictionary:
-
-   ```sh
-   git clone https://github.com/cwfreelance/STErnly
-   uv run --no-project --with pymupdf python STErnly/bin/sternly build-dictionary /path/to/ASD-STE100_ISSUE9.pdf
-   ```
-
-   The file goes to `~/.local/share/sternly/dictionary.json` (or `$XDG_DATA_HOME/sternly/`). One dictionary serves each repo on the computer. Do not commit it and do not give it to other persons.
-
-   `build-dictionary` reads the page layout of Issue 9. It does not work with a different issue. It prints `4 parse problems`: they are normal for Issue 9, and the four entries are in the dictionary. Only this step needs `pymupdf`. [uv](https://docs.astral.sh/uv/) gets it for this one run and installs nothing in your Python. If you do not use uv, install `pymupdf` in a virtual environment and run `STErnly/bin/sternly build-dictionary` there.
-
-3. Install the plugin in Claude Code, then start a new session:
-
-   ```text
-   /plugin marketplace add cwfreelance/STErnly
-   /plugin install sternly@sternly
-   ```
-
-   The plugin gives you the hook, the `sternly` command on the `PATH` of the Bash tool, a skill that sets up a repo, and a skill that tells Claude how to write text that passes. The hook does nothing in a repo until the repo has a config file.
-
-4. Set up a repo. In Claude Code, at the top level of the repo:
-
-   ```text
-   /sternly:setup
-   ```
-
-   Claude reads the Markdown files of the repo. It asks you which of them the hook checks, what an error does, how strict the check is, and if a glossary file such as `GLOSSARY.md` gives technical names. It writes `.sternly.json` and a term list, `docs/ste-terms.tsv`, and it writes over no file. Then it proposes the technical names of your project for the term list, and adds only the names that you approve. Commit the two files.
-
-   Without the skill, run `sternly init`. It adds each folder that has Markdown to `files`. The hook checks no Markdown file that `files` does not name. The term list has the words of your Markdown files that are not in the dictionary, most frequent first, each as a comment line. Remove the `# ` from each word that is a technical name of your project.
 
 ## Configuration
 
@@ -123,7 +87,7 @@ Requires macOS or Linux, Python 3.9 or later as `python3`, `git`, and the `gh` C
 | `commit-messages` | `false` | Check the message of each commit. |
 | `level` | `standard` | How strict the linter is. See below. |
 | `rule-levels` | none | A level for one rule. See below. |
-| `dictionary` | your user folder | A different path for the dictionary. The environment variable `STERNLY_DICTIONARY` does the same for each repo. |
+| `dictionary` | your user folder | A different path for the dictionary. A relative path starts at the first worktree that `git worktree list` gives, so each worktree uses the same file. The environment variable `STERNLY_DICTIONARY` gives a path for all repos. |
 
 An empty config, `{}`, puts the STE check on each `gh` record and does nothing more.
 
@@ -157,12 +121,14 @@ An empty config, `{}`, puts the STE check on each `gh` record and does nothing m
 | `standard` | error | error | check |
 | `strict` | error | error | error |
 
-Only an `error` stops a command. `rule-levels` gives `error`, `check`, or `off` to one rule number of the standard or to one type of finding, and it has priority over the level:
+Only an `error` stops a command. `rule-levels` gives `error`, `check`, or `off` to one key, and it has priority over the level:
 
 ```json
 "level": "lite",
 "rule-levels": { "6.3": "check", "contraction": "off" }
 ```
+
+A key is a rule number of the standard (`6.3`, `1.12`, `GR-7`) or a type, and `sternly lint` shows the two for each error. A section number alone, for example `3`, is not a key. A key that is not known makes the config incorrect: the message gives the nearest known key and each type.
 
 ### The term list
 
@@ -181,7 +147,7 @@ Add a new name in the PR that first uses it: the hook reads the config and the t
 
 ## Commands
 
-With the plugin, `sternly` is on the `PATH` of the Bash tool of Claude Code. In a terminal, use `bin/sternly` of your clone.
+With the plugin, `sternly` is on the `PATH` of the Bash tool of Claude Code. In a terminal, use `bin/sternly` of your clone. The plugin also has a skill that tells Claude how to write text that passes.
 
 | Command | What it does |
 |---|---|
@@ -193,7 +159,23 @@ With the plugin, `sternly` is on the `PATH` of the Bash tool of Claude Code. In 
 | `sternly install-git-hook` | Writes the two git hooks. |
 | `sternly build-dictionary PDF` | Makes the dictionary. |
 
-Each finding gives the line, the rule of the standard, and a severity. An `error` breaks a rule. A `check` is for a person to decide, for example a passive verb. The exit code of `lint` is 0 for no error, 1 for one error or more, and 2 for incorrect input.
+Each finding gives the line, the rule of the standard, and a severity. An `error` breaks a rule. A `check` is for a person to decide, for example a passive verb. The exit code of `lint` is 0 for no error, 1 for one error or more, and 2 for incorrect input or an incorrect config.
+
+On the command line of `sternly lint`, `--terms`, `--glossary`, or `--dictionary` replaces each term list, the glossary, and the dictionary of the config. `--level` or `--rule KEY=LEVEL` replaces the `level` and the `rule-levels` of the config. `sternly --help` tells more about each command.
+
+## In a terminal
+
+Each step of the setup also works with no Claude Code:
+
+```sh
+git clone https://github.com/cwfreelance/STErnly
+STErnly/bin/sternly build-dictionary /path/to/ASD-STE100_ISSUE9.pdf
+```
+
+- **`sternly build-dictionary PDF`** reads the page layout of Issue 9, and does not work with a different issue. It prints `4 parse problems`: they are normal for Issue 9, and the four entries are in the dictionary. Only this command uses [PyMuPDF](https://pymupdf.readthedocs.io). When your Python does not have it, [uv](https://docs.astral.sh/uv/) gets it for this one run. With no `uv` on the `PATH`, a virtual environment in a temporary folder gets it.
+- **`sternly init`**, at the top level of a repo, writes `.sternly.json` when the repo has none. It adds each folder that has Markdown to `files`, in the mode `report`. The hook checks no Markdown file that `files` does not name.
+- **The term list of `sternly init`** is the first file of `terms` in the config, and a new config names `docs/ste-terms.tsv`. When the file is not there, `init` writes it. The file has the words of your Markdown files that are not in the dictionary, most frequent first, each as a comment line. Remove the `# ` from each word that is a technical name of your project. When the file is there, `init` does not change it: it prints those lines for you to copy.
+- **`sternly install-git-hook`** writes the `pre-commit` and `commit-msg` hooks of the repo, which do the same checks for a commit from your terminal. It changes no hook file that is there: it prints the line to add. The line has the path of the plugin. After an update moves the plugin, do the command again and replace the line.
 
 ## Limits
 
@@ -202,35 +184,29 @@ Each finding gives the line, the rule of the standard, and a severity. An `error
 - The hook cannot see a `gh` command in a script file, and it does not examine `gh api graphql`.
 - CI cannot run the linter on your text, because the dictionary cannot go into a repo.
 
-## Built with
+## Development
 
-Python 3.9 or later, with only the standard library. Only `build-dictionary` needs [PyMuPDF](https://pymupdf.readthedocs.io), to read the PDF.
-
-## Local development
-
-Run the tests:
+STErnly is Python 3.9 or later, with only the standard library. Run the tests:
 
 ```sh
 python3 tests/run_tests.py && python3 tests/test_levels.py && python3 tests/test_cli.py
 ```
 
-The tests need only git and Python. They use a very small test dictionary and a `gh` that reads from a file. They send nothing to GitHub.
-
-CI runs the three test files on Python 3.9 and 3.13 on every pull request.
-
-## Project layout
+The tests need only git and Python. They use a very small test dictionary and a `gh` that reads from a file. They send nothing to GitHub. CI runs the three test files on Python 3.9 and 3.13 on every pull request.
 
 ```text
 bin/sternly               the command line
 sternly/
 ├── ste_lint.py           the linter
+├── rule_keys.py          the keys of rule-levels and --rule
 ├── guard.py              the hook: gh records, edited files, and commits
 ├── build_dictionary.py   makes the dictionary from your PDF
-├── word.py               sternly word
+├── paths.py              the path of the dictionary
+├── word.py               sternly word and sternly categories
 ├── init.py               sternly init
 └── validate_examples.py  measures the linter on the examples of the standard
 hooks/                    the hook config of the plugin, and its wrapper
-skills/setup/             the skill that sets up a repo
+skills/setup/             the skill /sternly:setup
 skills/ste/               the skill that tells Claude how to write STE
 .claude-plugin/           the plugin manifest, the marketplace manifest, and the icon
 examples/                 an example config and an example term list
