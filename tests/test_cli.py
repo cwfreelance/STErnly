@@ -540,10 +540,12 @@ def build(path, pdf=PDF, **env):
 
 UV = fake_uv(0)
 code, out, left = build(UV)
-check("build-dictionary: with no pymupdf, uv gets it, then runs the script again with it", code == 0
-      and "uv gets it for this one run" in out and uv_calls(UV) == [
-          "|run --no-project --with pymupdf python -c import pymupdf",
-          f"1|run --no-project --with pymupdf python -W ignore {SCRIPT} {PDF} --out {OUT}"], f"{uv_calls(UV)}\n{out}")
+# --python: uv must not use the Python that a .python-version file of the current folder names.
+UV_RUN = f"run --no-project --python {sys.executable} --with pymupdf python"
+check("build-dictionary: with no pymupdf, uv gets it for the Python that runs sternly, then runs the script again "
+      "with it", code == 0 and "uv gets it for this one run" in out and uv_calls(UV) == [
+          f"|{UV_RUN} -c import pymupdf",
+          f"1|{UV_RUN} -W ignore {SCRIPT} {PDF} --out {OUT}"], f"{uv_calls(UV)}\n{out}")
 
 UV_FAILS = fake_uv(1)
 code, out, left = build(UV_FAILS)

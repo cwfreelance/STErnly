@@ -540,7 +540,8 @@ def run_with_pymupdf():
     uv = shutil.which("uv")
     if uv:
         print("build-dictionary: this Python has no pymupdf. uv gets it for this one run.", flush=True)
-        uv_run = [uv, "run", "--no-project", "--with", "pymupdf", "python"]
+        # --python: if not, uv uses the Python that a .python-version file of the current folder names.
+        uv_run = [uv, "run", "--no-project", "--python", sys.executable, "--with", "pymupdf", "python"]
         if subprocess.call(uv_run + ["-c", "import pymupdf"]) != 0:
             return f"build-dictionary: uv did not get pymupdf (the message of uv is above). {NETWORK}"
         return subprocess.call(uv_run + again, env=env)
