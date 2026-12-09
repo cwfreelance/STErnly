@@ -484,7 +484,7 @@ cli(["check", "issue-body", f"{F}/bad.md"], MAIN, 1, ["“now” is not approved
 cli(["check", "comment", f"{F}/good.md"], NO_CFG, 1, ["not in a git repo that has a .sternly.json"])
 cli(["check", "ticket", f"{F}/good.md"], MAIN, 1, ["usage:"])
 cli(["nope"], MAIN, 1, ["no command"])
-cli(["lint", f"{F}/good.md", "--brief"], BAD_LEVEL_KEY, 1, ["the config is not correct"] + LEVEL_KEY)
+cli(["lint", f"{F}/good.md", "--brief"], BAD_LEVEL_KEY, 2, ["the config is not correct"] + LEVEL_KEY)
 cli(["check", "comment", f"{F}/good.md"], BAD_LEVEL_KEY, 1, ["the config is not correct"] + LEVEL_KEY)
 
 # The levels of the config.
