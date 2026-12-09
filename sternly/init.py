@@ -256,7 +256,10 @@ def main(argv):
         steps.append(f"Copy the line of each real technical name of the candidates above to {target}. "
                      'Remove the "# " and give the category.')
     steps.append("Run sternly lint <file> on a Markdown file to see the result.")
-    steps.append(f"Commit {CONFIG} and {target}.")
+    if top in (top / target).resolve().parents:
+        steps.append(f"Commit {CONFIG} and {target}.")
+    else:
+        steps.append(f"Commit {CONFIG}. git cannot commit {target} here: the file is not in this repo.")
     print("\nNext steps:")
     for i, s in enumerate(steps, 1):
         print(f"  {i}. {s}")
