@@ -353,6 +353,13 @@ for dry in ([], ["--dry-run"]):
           and (TWO_MISSING / "first.tsv").is_file() != bool(dry) and not (TWO_MISSING / "second.tsv").exists()
           and NOT_THERE in out, out)
 
+for name, value in (("outabs", str(tmp / "outabs-terms.tsv")), ("outrel", "../outrel-terms.tsv")):
+    OUTSIDE = fresh(name, {".sternly.json": json.dumps({"terms": [value]})})
+    code, out = sternly(OUTSIDE, "init")
+    check(f"init: a term list that is not in the repo is not in the commit step: {value.replace(str(tmp), 'TMP')}",
+          code == 0 and (tmp / f"{name}-terms.tsv").is_file() and "Commit .sternly.json and" not in out
+          and f"Commit .sternly.json. git cannot commit {value} here: the file is not in this repo." in out, out)
+
 for name, extra in (("drynamed", {}), ("drynamedthere", {"terms.tsv": OLD_TERMS})):
     D = fresh(name, dict(extra, **{".sternly.json": json.dumps({"terms": ["terms.tsv"]})}))
     before = tree(D)
