@@ -15,23 +15,34 @@
 lint               Check Markdown against ASD-STE100. In a git repo that has a .sternly.json, it uses
                    the term lists, the glossary, and the dictionary of that config when the command
                    line gives none of them. It uses the level and the rule-levels of that config when
-                   the command line gives no --level and no --rule.
+                   the command line gives no --level and no --rule. KEY is a type of finding or a
+                   rule number (6.3, GR-7). Exit code 0 for no error, 1 for an error, and 2 for
+                   input or a config that is not correct.
 check              Tell if the hook lets `gh` send this text as a record of the repo.
 word               Tell if each word is approved, not approved (with the alternatives), claimed in
                    the term list or the glossary, or not in the dictionary. Put a phrase in quotes.
-                   Exit code 0 when each word is approved or claimed, 1 when not.
+                   Exit code 0 when each word is approved or claimed, 1 when not, and 2 when the
+                   dictionary is not there or the config is not correct.
 categories         Print the categories of technical nouns and technical verbs of the standard, for
                    the category field of a term list.
-init               At the top level of a git repo: write .sternly.json and the term list
-                   docs/ste-terms.tsv with candidates for technical names. It writes over no file.
-                   The options give the "files", the "level", and the "glossary" of a new config
-                   (sternly init --help). In Claude Code, /sternly:setup asks you for them.
+init               At the top level of a git repo: write .sternly.json when the repo has none, and
+                   the term list with candidates for technical names. The term list is the first
+                   file of "terms" in the config (docs/ste-terms.tsv in a new config). When the
+                   config names the term list and the file is there, init prints the candidates and
+                   does not change the file. It writes over no file. The options give the "files",
+                   the "level", and the "glossary" of a new config (sternly init --help). In Claude
+                   Code, /sternly:setup asks you for them.
 install-git-hook   Write the pre-commit and commit-msg hooks of the repo, for a commit that Claude Code
-                   does not make. Do it again after an update moves the plugin.
+                   does not make. It changes no hook file that is there: it prints the line to add.
+                   The line has the path of the plugin. After an update moves the plugin, do the
+                   command again and replace the old line with the line that it prints.
 build-dictionary   Make the dictionary from your PDF of ASD-STE100 Issue 9. When Python has no pymupdf, it
                    gets pymupdf for this one run and installs nothing in your Python: with uv when uv is
                    on the PATH, else in a virtual environment in a temporary folder. In Claude Code,
                    /sternly:setup finds the PDF and makes the dictionary.
+
+A message that the dictionary is not there tells the two ways to make it: /sternly:setup in Claude
+Code, and sternly build-dictionary in a terminal.
 """
 import os
 import pathlib
