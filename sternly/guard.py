@@ -18,8 +18,9 @@ for three events:
   adds an error. A file may keep the errors that it had at HEAD.
 
 An item of `files` is a group: its paths, the paths that it does not include, its mode (block, or
-report: the hook tells the agent and does not stop the commit), and the house rules that it turns
-on (see HOUSE). A file gets the settings of the first group that has its path.
+report: the hook tells the agent and does not stop the commit), the house rules that it turns
+on (see HOUSE), and its limit (the largest number of words in a file; with no limit, a file can
+have each length). A file gets the settings of the first group that has its path.
 
 The config that the hook reads is the one of a worktree of the repo (see term_root): the worktree
 that holds the body file, else the worktree of the PR's branch (--head, or the head branch that
@@ -32,6 +33,7 @@ error with its key that is left over (see added). A body file path can use $NAME
 command line sets NAME once, to a literal, at the top level, before gh (see assignments).
 
 By hand:  guard.py check <pr-body|issue-body|comment|closing> <file>     (in a worktree of the repo)
+          guard.py check file <file>     (each problem of a Markdown file, and its number of words)
 Tests:    python3 tests/run_tests.py
 
 What it cannot see: a `gh` call inside a script file, `gh api graphql`, and a body it cannot read
@@ -174,13 +176,14 @@ def as_list(value, name):
 
 class Group:
     """One item of the `files` of the config: the paths, the paths that it does not include, the mode
-    (block: the hook stops a commit; report: the hook only tells the agent), and the house rules."""
+    (block: the hook stops a commit; report: the hook only tells the agent), the house rules, and the
+    limit (the largest number of words in a file, or None: no limit)."""
 
     def __init__(self, g):
         g = {"paths": g} if isinstance(g, str) else g
         if not isinstance(g, dict) or "paths" not in g:
             raise ConfigError('an item of "files" must be a path, or an object with "paths"')
-        extra = sorted(set(g) - {"paths", "exclude", "mode", "rules"})
+        extra = sorted(set(g) - {"paths", "exclude", "mode", "rules", "limit"})
         if extra:
             raise ConfigError(f'an item of "files" has a key that is not known: {", ".join(extra)}')
         self.paths = [glob_re(x) for x in as_list(g["paths"], "paths")]
@@ -192,6 +195,9 @@ class Group:
         bad = [r for r in self.house if r not in HOUSE]
         if bad:
             raise ConfigError(f'"rules" can have {", ".join(HOUSE)} (not correct: {", ".join(bad)})')
+        self.limit = g.get("limit")
+        if self.limit is not None and (type(self.limit) is not int or self.limit < 1):
+            raise ConfigError('"limit" of an item of "files" must be a number of words, 1 or more')
 
     def has(self, rel):
         return any(x.fullmatch(rel) for x in self.paths) and not any(x.fullmatch(rel) for x in self.exclude)
@@ -1100,6 +1106,22 @@ def file_errors(rules, text, before):
     return new, len(errors) - len(new), None
 
 
+def file_length(rules, group, text, before):
+    """(the line about the length of a file, True when the file is longer than the hook permits).
+    (None, False) when the group of the file has no limit. The count is the one of a record: code
+    blocks, block quotes, and HTML comments have no words. A file that was longer than the limit at
+    HEAD can keep that length (before is None for a new file); a change cannot make it longer."""
+    if group.limit is None:
+        return None, False
+    n = words(clean(text))
+    allowed = group.limit if before is None else max(group.limit, words(clean(before)))
+    line = f"Length: {n} words. The limit of this file is {group.limit}"
+    if n > allowed:
+        return (line + (f", and the file had {allowed} at HEAD" if allowed > group.limit else "")
+                + f" ({rules.file}). Make the text shorter: give each fact one time, and point to its home."), True
+    return line + (f", and the file had {allowed} at HEAD. This change did not make it longer." if n > group.limit else "."), False
+
+
 def note(msg):
     json.dump({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": msg}}, sys.stdout)
 
@@ -1140,6 +1162,9 @@ def post_edit(data):
         lines = ["STE: this change adds no error from the checker."]
     if kept:
         lines.append(f"The file had {kept} error(s) at HEAD. This change did not add them.")
+    length, long = file_length(rules, group, text, before)
+    if length:
+        lines.append(length + (" `git commit` stops while the file is longer than that." if long and group.mode == "block" else ""))
     if group.house:
         new, house_kept = house_added(text, before, group.house)
         by_kind = collections.defaultdict(list)
@@ -1270,6 +1295,9 @@ def commit_problems(d):
             out.append(f"  {rel}: … and {len(errors) - MAX_SHOWN} more")
         for kind, shown, line in house_added(text, before, group.house)[0][:MAX_SHOWN]:
             out.append(f"  {rel} line {line}: " + HOUSE_TEXT[kind].format(shown))
+        length, long = file_length(rules, group, text, before)
+        if long:
+            out.append(f"  {rel}: {length}")
     if out:
         out.append(f"  ({config_note(rules)})")
     return out
@@ -1364,14 +1392,61 @@ def git_hook(name, args):
     return 0
 
 
-USAGE = "usage: guard.py check <pr-body|issue-body|comment|closing> <file>"
+USAGE = "usage: guard.py check <pr-body|issue-body|comment|closing|file> <file>"
+
+
+def check_file(file):
+    """By hand: each problem of one Markdown file of a repo, as the hook finds it, also a problem that
+    the file had at HEAD (the hook stops only a problem that a change adds). It prints the number of
+    words and the limit of the group of the file. The exit code is 0 when the file has no problem."""
+    if not os.path.isfile(file):
+        sys.exit(f"sternly: the file is not there ({file})")
+    f = pathlib.Path(os.path.realpath(file))
+    repo = repo_at(f.parent)
+    root = pathlib.Path(os.path.realpath(repo.here)) if repo else None
+    try:
+        rules = rules_of(repo, root) if repo else None
+    except ConfigError as e:
+        sys.exit(f"sternly: the config is not correct. {e}")
+    if not rules:
+        sys.exit(f"sternly: this file is not in a git repo that has a {CONFIG}")
+    rel = f.relative_to(root).as_posix()
+    group, text = rules.group_of(rel), f.read_text(errors="replace")
+    errors, problem = ste_errors(rules, text)
+    if problem:
+        sys.exit(f"sternly: {problem}")
+    problems = []
+    if errors:
+        problems.append(f"- STE: {len(errors)} error(s) from the checker ({config_note(rules)}). "
+                        f"`sternly lint {file} --brief` gives each one with its line:")
+        problems += show_errors(errors)
+    house = [(k[0], shown, line) for k, _, (shown, line) in house_problems(text) if group and HOUSE_OF[k[0]] in group.house]
+    if house:
+        problems.append(f"- Rules: {len(house)} item(s) that the rules of this file do not permit ({', '.join(group.house)}):")
+        problems += [f"  line {line}: " + HOUSE_TEXT[kind].format(shown) for kind, shown, line in house[:MAX_SHOWN]]
+        if len(house) > MAX_SHOWN:
+            problems.append(f"  … and {len(house) - MAX_SHOWN} more")
+    n, limit = words(clean(text)), group.limit if group else None
+    size = f"{n} words, " + (f"the limit is {limit}" if limit else "no limit")
+    if limit and n > limit:
+        problems.append(f"- Length: {n} words. The limit of this file is {limit} ({rules.file}). "
+                        "Make the text shorter: give each fact one time, and point to its home.")
+    if problems:
+        print(f"{rel}: {len(errors)} STE error(s), {size}.\n" + "\n".join(problems))
+    else:
+        print(f"OK: {rel} has no error ({size}, 0 STE errors).")
+    if not group:
+        print(f'No item of "files" in {rules.file} has this path: the hook does not examine this file.')
+    sys.exit(1 if problems else 0)
 
 
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "check":     # by hand, not a hook event: do not wait for one on stdin
-        if len(sys.argv) != 4 or sys.argv[2] not in NAMES:
+        if len(sys.argv) != 4 or sys.argv[2] not in tuple(NAMES) + ("file",):
             sys.exit(USAGE)
         kind, file = sys.argv[2], sys.argv[3]
+        if kind == "file":
+            check_file(file)
         repo = repo_at(os.getcwd())
         try:
             rules = rules_of(repo, term_root(repo, os.getcwd(), file)) if repo else None

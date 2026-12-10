@@ -330,6 +330,13 @@ BAD_RULE = make_repo("badrule", {"files": [{"paths": "docs/*.md", "rules": ["no-
 BAD_LEVEL_KEY = make_repo("badlevelkey", {"rule-levels": {"6.3": "check", "contractions": "off"}, "files": ["docs/adr/*.md"]})
 LEVEL_KEY = ['"rule-levels": "contractions" is not a type of finding or a rule number', 'The nearest known key is "contraction"',
              "The types of finding: conjunction-that, contraction,"]
+# "limit" of an item of `files`: the largest number of words in a file. At HEAD, the file A5 has 13 words and A12 has 8.
+LIMIT = make_repo("limit", {"terms": ["docs/terms.tsv"], "glossary": ["GLOSSARY.md"],
+                            "files": [{"paths": "docs/adr/*.md", "limit": 12}, {"paths": "docs/**/*.md", "mode": "report", "limit": 12}]})
+BAD_LIMIT = make_repo("badlimit", {"files": [{"paths": "docs/*.md", "limit": 0}]})
+LINE4, LINE6 = "\nAcme reads a Ledger.\n", "\nAcme reads a Ledger each hour.\n"       # 4 words, 6 words
+NOTES15 = "Acme reads a Ledger each hour.\n\nAcme reads a Ledger each day. It is good.\n"
+LONGER, SHORTER = "`git commit` stops while the file is longer than that.", "Make the text shorter"
 bash_cases([
     ("kinds: a comment is not examined", f'gh pr comment 32 --body "{BAD}"', HOUSE, "allow", None),
     ("kinds: a closing comment is a comment", f'gh issue close 31 --comment "{BAD}"', HOUSE, "allow", None),
@@ -399,6 +406,20 @@ FILE_CASES += [
     ("group: a house rule that is not known", BAD_RULE, "docs/x.md", BAD + "\n", ["the config is not correct", "not correct: no-fun"], []),
     ("a key of rule-levels that is not known", BAD_LEVEL_KEY, A5, CLEAN, ["the config is not correct", "was not examined"] + LEVEL_KEY, []),
 ]
+FILE_CASES += [
+    ("limit: a file in its limit", LIMIT, A12, CLEAN + LINE4, ["Length: 12 words. The limit of this file is 12."], [SHORTER, "git commit"]),
+    ("limit: a file longer than its limit, block mode", LIMIT, A12, CLEAN + LINE6,
+     [f"Length: 14 words. The limit of this file is 12 ({LIMIT}/.sternly.json). {SHORTER}", LONGER], ["the file had"]),
+    ("limit: report mode does not name the commit", LIMIT, "docs/notes.md", NOTES15, ["Length: 15 words. The limit of this file is 12 (", SHORTER], ["git commit"]),
+    ("limit: a file that was longer at HEAD keeps its length", LIMIT, A5, OLD.replace("each day", "each hour"),
+     ["Length: 13 words. The limit of this file is 12, and the file had 13 at HEAD. This change did not make it longer."], [SHORTER, LONGER]),
+    ("limit: a file that was longer at HEAD cannot get longer", LIMIT, A5, OLD + LINE4,
+     ["Length: 17 words. The limit of this file is 12, and the file had 13 at HEAD (", SHORTER, LONGER], []),
+    ("limit: a code block has no words", LIMIT, A12, CLEAN + "\n```\n" + "word " * 30 + "\n```\n", ["Length: 8 words. The limit of this file is 12."], [SHORTER]),
+    ("limit: an item with no limit has no line about the length", MAIN, A12, CLEAN + LINE6, [NONE], ["Length:"]),
+    ("limit: a limit that is not a number of words", BAD_LIMIT, "docs/x.md", GOOD + "\n",
+     ["the config is not correct", '"limit" of an item of "files" must be a number of words, 1 or more'], []),
+]
 for name, repo, rel, text, needles, absent in FILE_CASES:
     path = pathlib.Path(repo) / rel
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -447,6 +468,19 @@ COMMIT_CASES += [
     ("commit: a key of rule-levels that is not known stops the commit", BAD_LEVEL_KEY, {A12: CLEAN + "\nAcme reads two Ledgers.\n"}, [],
      "git commit -am x", BAD_LEVEL_KEY, "deny", ["git did not commit: the config is not correct."] + LEVEL_KEY, ["A change adds an error"]),
 ]
+COMMIT_CASES += [
+    ("limit commit: a file in its limit", LIMIT, {A12: CLEAN + LINE4}, [], "git commit -am x", LIMIT, "allow", None, []),
+    ("limit commit: a file longer than its limit", LIMIT, {A12: CLEAN + LINE6}, [], "git commit -am x", LIMIT, "deny",
+     ["git did not commit", f"{A12}: Length: 14 words. The limit of this file is 12 (", SHORTER, f"the hook read {LIMIT}/.sternly.json"], ["the file had"]),
+    ("limit commit: report mode does not stop the commit", LIMIT, {"docs/notes.md": NOTES15}, [], "git add -A && git commit -m x", LIMIT, "allow", None, []),
+    ("limit commit: a file that was longer at HEAD keeps its length", LIMIT, {A5: OLD.replace("each day", "each hour")}, [], "git commit -am x", LIMIT, "allow", None, []),
+    ("limit commit: a file that was longer at HEAD cannot get longer", LIMIT, {A5: OLD + LINE4}, [], "git commit -am x", LIMIT, "deny",
+     [f"{A5}: Length: 17 words. The limit of this file is 12, and the file had 13 at HEAD"], ["not approved"]),
+    ("limit commit: a new file longer than its limit", LIMIT, {A13: "# New\n\n" + NOTES15}, [], f"git -C {LIMIT} add {A13} && git -C {LIMIT} commit -m x", OUT, "deny",
+     [f"{A13}: Length: 16 words. The limit of this file is 12 ("], ["the file had"]),
+    ("limit commit: a limit that is not a number of words stops the commit", BAD_LIMIT, {"docs/x.md": GOOD + "\n"}, [], "git add -A && git commit -m x", BAD_LIMIT, "deny",
+     ["git did not commit: the config is not correct.", '"limit" of an item of "files" must be'], []),
+]
 for name, repo, files, staged, cmd, cwd, want, needle, absent in COMMIT_CASES:
     for rel, text in files.items():
         (pathlib.Path(repo) / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -487,6 +521,36 @@ cli(["check", "ticket", f"{F}/good.md"], MAIN, 1, ["usage:"])
 cli(["nope"], MAIN, 1, ["no command"])
 cli(["lint", f"{F}/good.md", "--brief"], BAD_LEVEL_KEY, 2, ["the config is not correct"] + LEVEL_KEY)
 cli(["check", "comment", f"{F}/good.md"], BAD_LEVEL_KEY, 1, ["the config is not correct"] + LEVEL_KEY)
+
+# sternly check file: each problem of a file, also a problem that the file had at HEAD, and its number of words.
+for name, args, cwd, want_code, needles in [
+    ("a file with no error", [f"{LIMIT}/{A12}"], LIMIT, 0, [f"OK: {A12} has no error (8 words, the limit is 12, 0 STE errors)."]),
+    ("an error and the length that the file had at HEAD, from a different directory", [f"{LIMIT}/{A5}"], OUT, 1,
+     [f"{A5}: 1 STE error(s), 13 words, the limit is 12.", f"- STE: 1 error(s) from the checker (the hook read {LIMIT}/.sternly.json)",
+      "“now” is not approved", f"- Length: 13 words. The limit of this file is 12 ({LIMIT}/.sternly.json). {SHORTER}"]),
+    ("a relative path", [A12], LIMIT, 0, [f"OK: {A12} has no error"]),
+    ("an item with no limit", [f"{MAIN}/{A12}"], MAIN, 0, [f"OK: {A12} has no error (8 words, no limit, 0 STE errors)."]),
+    ("a file that no item of files has", [f"{LIMIT}/README.md"], LIMIT, 0,
+     ["OK: README.md has no error (1 words, no limit, 0 STE errors).", 'No item of "files"', "the hook does not examine this file"]),
+    ("the house rules of the item, also for the text at HEAD", [f"{HOUSE}/{A5}"], HOUSE, 1,
+     [f"{A5}: 0 STE error(s), ", "- Rules: 2 item(s) that the rules of this file do not permit",
+      "line 5: A paragraph with a date label: **Change 2026-11-07.**", "line 5: A pointer to an issue, a PR, or a comment: #18"]),
+    ("a file that is not there", [f"{LIMIT}/docs/none.md"], LIMIT, 1, ["the file is not there"]),
+    ("a repo with no config", [f"{NO_CFG}/{A5}"], NO_CFG, 1, ["not in a git repo that has a .sternly.json"]),
+    ("a config that is not correct", [f"{BAD_LIMIT}/README.md"], BAD_LIMIT, 1, ["the config is not correct", '"limit" of an item of "files"']),
+]:
+    p = subprocess.run([sys.executable, CLI, "check", "file"] + args, capture_output=True, text=True, cwd=cwd, env=ENV)
+    out = p.stdout + p.stderr
+    report(p.returncode == want_code and all(n in out for n in needles), f"check file: {name}", f"(exit {p.returncode}, wanted {want_code}) {out[-500:]!r}")
+for bad in (0, -5, "400", 1.5, True):
+    try:
+        guard.Group({"paths": "x.md", "limit": bad})
+        ok = False
+    except guard.ConfigError:
+        ok = True
+    report(ok, f"limit: {bad!r} is not a correct limit")
+report(guard.Group("x.md").limit is None and guard.Group({"paths": "x.md"}).limit is None and guard.Group({"paths": "x.md", "limit": 400}).limit == 400,
+       "limit: an item has no limit until the config gives one")
 
 # The levels of the config.
 LITE = make_repo("lite", {"level": "lite"})
@@ -568,6 +632,10 @@ by_hand("commit-msg with a key of rule-levels that is not known", ["git-commit-m
 q = subprocess.run([sys.executable, str(ROOT / "sternly" / "guard.py"), "git-pre-commit"], capture_output=True, text=True, cwd=BAD_LEVEL_KEY, env=ENV)
 report(q.returncode == 1 and q.stderr.startswith("sternly: the config is not correct. ") and "a change adds an error" not in q.stderr,
        "git hook: pre-commit with a config that is not correct tells only that", repr(q.stderr[:300]))
+(pathlib.Path(LIMIT) / A12).write_text(CLEAN + LINE6)
+by_hand("pre-commit with a file longer than its limit", ["git-pre-commit"], LIMIT, 1, [f"{A12}: Length: 14 words. The limit of this file is 12 ("])
+(pathlib.Path(LIMIT) / A12).write_text(CLEAN + LINE4)
+by_hand("pre-commit with a file in its limit", ["git-pre-commit"], LIMIT, 0)
 
 shutil.rmtree(tmp, ignore_errors=True)
 print(f"\n{total} cases ({n_commands} of them `gh` commands), {failed} failed")

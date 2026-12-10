@@ -146,7 +146,7 @@ When the hook checks files that are there, run `sternly lint <files> --brief` on
 
 - the files that the hook checks, the mode, the level, the glossary files, and the bold texts that `glossary-exclude` has
 - the number of approved terms, and the words of the group "Not sure"
-- the number of errors in the checked files at this time, or that no checked file is there. The errors can stay: the hook stops only an error that a change adds.
+- the number of errors in the checked files at this time, or that no checked file is there. The errors can stay: the hook stops only an error that a change adds. To remove them, the user types `/sternly:rewrite <files>`.
 
 After step 3 with no step 7, the report has only the first item and the errors.
 
@@ -160,4 +160,4 @@ Do only what the user accepted:
 - Commit: run `git add <files>`, then `git commit -m "Set up STErnly" -- <files>`. The file names after `--` keep the other staged changes out of the commit. When the config has `"commit-messages": true`, use the message `Set up the check of each change`: the hook checks the message, and the level `strict` does not accept the name STErnly. When a hook stops the commit, show its message to the user.
 - Git hooks: run `sternly install-git-hook`. For each hook it prints `wrote <path>`, `replaced the STErnly line of <path>`, `<path> has the STErnly line already`, or `<path> is there already and was not changed` with a line to add. Tell the user the result. The last text is for a hook file that has no STErnly line. Add the line to that file only when the user tells you to.
 
-Done when: you told the user the report and did each next step that the user accepted. The correction of old text is for the user to request.
+Done when: you told the user the report and did each next step that the user accepted.

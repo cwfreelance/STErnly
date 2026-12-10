@@ -11,6 +11,7 @@
         "docs/adr/*.md"
       ],
       "mode": "block",
+      "limit": 600,
       "rules": [
         "no-dated-notes",
         "no-issue-pointers",

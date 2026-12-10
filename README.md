@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><strong>Keeps the text that Claude Code writes in Simplified Technical English, and keeps it short.</strong></p>
+<p align="center"><strong>Make Claude make sense to Claude. Tuneable ASD-STE100 linter with word limits on top.</strong></p>
 
 <p align="center">
   <a href="https://github.com/cwfreelance/STErnly/actions/workflows/test.yml"><img src="https://github.com/cwfreelance/STErnly/actions/workflows/test.yml/badge.svg" alt="CI"></a>
@@ -15,7 +15,7 @@
 
 ---
 
-STErnly is a plugin for Claude Code. It checks the text that Claude writes against [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/) (STE), and against the length limits that you give. When a change adds an error, `gh` or `git commit` does not run, and Claude gets the rule, the line, and the approved words.
+STErnly is a plugin for Claude Code and checks Claude's text against [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/) (STE), and length limits that you give. When a change adds an error, `gh` or `git commit` does not run, and Claude gets the rule, the line, and the approved words.
 
 The check uses the full dictionary of ASD-STE100 Issue 9, not a prompt with a summary of the rules. Thus it gives the same result each time. ASD-STE100 has a copyright, and this repository has no text of the standard. STErnly makes the dictionary file one time, on your computer, from your own PDF.
 
@@ -42,11 +42,13 @@ You do each step in Claude Code. Requires macOS or Linux, Python 3.9 or later as
 
    - Claude makes the dictionary when your computer has none. It finds the PDF in `Downloads`, `Desktop`, or `Documents`. You tell Claude if the file is correct, or give its path.
    - You tell Claude which Markdown files the hook checks, what an error does, and how strict the check is. If the repo has a glossary file, you tell Claude if it gives technical names.
-   - Claude writes `.sternly.json` and a term list, `docs/ste-terms.tsv`. It replaces no file that is there.
+   - Claude writes `.sternly.json` and a term list, `docs/ste-terms.tsv`.
    - Claude proposes the technical names of your project for the term list. It adds only the names that you accept.
    - Claude offers to commit the files, and to add the same check to commits from [a terminal](#in-a-terminal).
 
 The hook does nothing in a repo that has no `.sternly.json`: type `/sternly:setup` in each repo that you add. If the repo has a `.sternly.json` from a different person, setup keeps it, and changes in it only what you tell it to change.
+
+The hook stops only an error that a change adds, so the text that was there before the setup keeps its errors. To remove them, type `/sternly:rewrite` and the files, for example `/sternly:rewrite docs/adr/*.md`. Claude writes each file again until the check finds no error, keeps each fact, and shows you what changed. A number after the files, for example `400`, is the largest number of words for each file.
 
 The dictionary goes to `~/.local/share/sternly/dictionary.json` (or `$XDG_DATA_HOME/sternly/`). One dictionary is sufficient for all the repos on the computer. Do not commit it and do not give it to other persons. To read the PDF, STErnly can get a library from the network for that one run. It installs nothing in your Python.
 
@@ -97,7 +99,7 @@ An empty config, `{}`, puts the STE check on each `gh` record and does nothing m
 
 ```json
 "files": [
-  { "paths": ["docs/adr/*.md"], "mode": "block",
+  { "paths": ["docs/adr/*.md"], "mode": "block", "limit": 600,
     "rules": ["no-dated-notes", "no-issue-pointers", "open-list-last"] },
   { "paths": ["docs/**/*.md"], "exclude": ["docs/archive/**"], "mode": "report" }
 ]
@@ -105,6 +107,7 @@ An empty config, `{}`, puts the STE check on each `gh` record and does nothing m
 
 - `paths` and `exclude` are globs. `*` and `?` stay in one folder. `**/` is zero or more folders. A text in the list, such as `"docs/*.md"`, is a group with that path.
 - `mode` is `block` (the default) or `report`. In the two modes, the hook tells Claude the errors after each edit. Only `block` stops a commit.
+- `limit` is the largest number of words in a file of the group. With no `limit`, a file has no largest number. The hook does not count the text that it does not examine. A file that was longer at `HEAD` can keep its length, but a change cannot make it longer.
 - `rules` turns on house rules for the group. They are for a document that gives only the text that is applicable at this time, such as a decision record:
 
 | House rule | What it does not permit |
@@ -154,6 +157,7 @@ With the plugin, `sternly` is on the `PATH` of the Bash tool of Claude Code. In 
 | `sternly lint FILE.md` | Checks Markdown files with the config of the repo. `--brief` gives only the findings, `--json` gives JSON, and `--base OLD.md` gives only the errors that the new file adds. |
 | `sternly word WORD` | Tells if a word is approved, and gives the approved alternatives if it is not. Claude can ask before it writes. |
 | `sternly check KIND FILE` | Tells if the hook lets `gh` send the text. The kinds are `pr-body`, `issue-body`, `comment`, and `closing`. |
+| `sternly check file FILE.md` | Tells each error of a Markdown file of the repo, also the errors that it had before. It gives the number of words and the `limit`. |
 | `sternly categories` | Prints the categories of technical nouns and technical verbs of the standard, for the term list. |
 
 Each finding gives the line, the rule of the standard, and a severity. An `error` breaks a rule. A `check` is for a person to decide, for example a passive verb. The exit code of `lint` is 0 for no error, 1 for one error or more, and 2 for incorrect input or an incorrect config.
@@ -204,6 +208,7 @@ sternly/
 └── validate_examples.py  measures the linter on the examples of the standard
 hooks/                    the hook config of the plugin, and its wrapper
 skills/setup/             the skill /sternly:setup
+skills/rewrite/           the skill /sternly:rewrite
 skills/ste/               the skill that tells Claude how to write STE
 .claude-plugin/           the plugin manifest, the marketplace manifest, and the icon
 examples/                 an example config and an example term list
