@@ -3,7 +3,7 @@
 
     sternly lint FILE.md [MORE.md ...] [--brief] [--json] [--base OLD.md] [--terms F] [--glossary F]
                  [--level strict|standard|lite] [--rule KEY=error|check|off]
-    sternly check <pr-body|issue-body|comment|closing> FILE
+    sternly check <pr-body|issue-body|comment|closing|file> FILE
     sternly word WORD [MORE ...]
     sternly categories
     sternly init [--dry-run] [--files GLOB ...] [--no-files] [--mode block|report]
@@ -18,7 +18,9 @@ lint               Check Markdown against ASD-STE100. In a git repo that has a .
                    the command line gives no --level and no --rule. KEY is a type of finding or a
                    rule number (6.3, GR-7). Exit code 0 for no error, 1 for an error, and 2 for
                    input or a config that is not correct.
-check              Tell if the hook lets `gh` send this text as a record of the repo.
+check              Tell if the hook lets `gh` send this text as a record of the repo. With `file`:
+                   tell each error of a Markdown file of the repo, also an error that the file had
+                   before, and its number of words with the "limit" of its item of "files".
 word               Tell if each word is approved, not approved (with the alternatives), claimed in
                    the term list or the glossary, or not in the dictionary. Put a phrase in quotes.
                    Exit code 0 when each word is approved or claimed, 1 when not, and 2 when the

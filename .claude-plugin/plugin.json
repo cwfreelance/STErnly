@@ -1,6 +1,6 @@
 {
   "name": "sternly",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Lint Claude's text so other Claude agents can understand it unambiguously",
   "author": { "name": "cwfreelance" },
   "homepage": "https://github.com/cwfreelance/STErnly",
