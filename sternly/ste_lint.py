@@ -499,7 +499,8 @@ TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
 
 
 def blank_out(text):
-    """Remove front matter, fenced code, and HTML comments, keeping line numbers."""
+    """Remove front matter, fenced code, HTML comments, and the attribution line of Claude Code,
+    keeping line numbers. The hook does not examine that line (see clean in guard.py)."""
     def blank(m):
         return re.sub(r"[^\n]", " ", m.group(0))
     text = re.sub(r"<!--.*?-->", blank, text, flags=re.S)
@@ -519,6 +520,8 @@ def blank_out(text):
             lines[i] = ""
         elif m:
             fence = m.group(1)
+            lines[i] = ""
+        elif ln.strip().startswith("\U0001F916 Generated with"):
             lines[i] = ""
     return lines
 

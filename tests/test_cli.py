@@ -245,6 +245,11 @@ check("lint --json: the key allow_list_terms and the source allow-list do not ch
       data.get("allow_list_terms") == 1 and sources.get("Postgres") == "allow-list"
       and sources.get("Ledger") == "glossary", out)
 
+(tmp / "attribution.md").write_text("The test shows the result.\n\n"
+                                    "\U0001F916 Generated with [Claude Code](https://claude.com/claude-code)\n")
+got = lint_levels(tmp, "attribution.md")
+check("lint: the attribution line of Claude Code gets no finding", got == {}, got)
+
 
 # ---------- sternly init ----------
 
