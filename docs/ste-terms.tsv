@@ -1,0 +1,71 @@
+# The term list of STErnly: the technical names of this project.
+# One line: term<TAB>category<TAB>note. The category starts with TN (technical noun) or TV (technical verb).
+# A term in lower case agrees with each mix of capital letters. A term with a capital letter agrees only with that capital letter.
+# The linter does not read a line that starts with "#".
+#
+# The names of this project
+STErnly	TN rule 1.5 category 19	this plugin
+house rule	TN rule 1.5 category 19	a rule of STErnly that is not a rule of the standard
+term list	TN rule 1.5 category 19	file of the technical names of a project
+finding	TN rule 1.5 category 19	one result that the linter gives for a line
+#
+# Names in the PR body of this repo
+Evidence	TN rule 1.5 category 15	name of a section of a PR body
+one-way	TN rule 1.5 category 15	a change that a person cannot revert
+two-way	TN rule 1.5 category 15	a change that a person can revert
+#
+# Organizations, products, and standards
+ASD	TN rule 1.5 category 11	the association that owns ASD-STE100
+Defence	TN rule 1.5 category 11	word in the full name of ASD
+ASD-STE100	TN rule 1.5 category 15	the standard of Simplified Technical English
+STE	TN rule 1.5 category 15	Simplified Technical English
+Simplified Technical English	TN rule 1.5 category 15	the controlled language of ASD-STE100
+Claude	TN rule 1.5 category 19	AI model of Anthropic
+Claude Code	TN rule 1.5 category 19	coding agent of Anthropic
+GitHub	TN rule 1.5 category 11	company, and its service for git repos
+Matt Pocock	TN rule 1.5 category 11	author of the repo mattpocock/skills
+Python	TN rule 1.5 category 19	programming language
+PyMuPDF	TN rule 1.5 category 19	Python library that reads a PDF
+macOS	TN rule 1.5 category 19	operating system
+Linux	TN rule 1.5 category 19	operating system
+Markdown	TN rule 1.5 category 19	text format
+JSON	TN rule 1.5 category 19	data format
+PDF	TN rule 1.5 category 19	document format
+MIT	TN rule 1.5 category 21	name of a software license
+Archivo	TN rule 1.5 category 19	name of a font
+SIL Open Font License	TN rule 1.5 category 21	name of a font license
+#
+# Names of software. A different software project can copy these lines.
+plugin	TN rule 1.5 category 19	software that adds functions to a program
+linter	TN rule 1.5 category 19	program that finds errors in text or code
+hook	TN rule 1.5 category 19	program that a tool starts before or after an operation
+repo	TN rule 1.5 category 19	git repository
+repository	TN rule 1.5 category 19	git repository
+config	TN rule 1.5 category 19	file of the values that control a program
+commit	TN rule 1.5 category 19	record of a change in git
+commit message	TN rule 1.5 category 19	text of a commit
+pull request	TN rule 1.5 category 19	GitHub name for a proposed change
+PR	TN rule 1.5 category 19	pull request
+PR body	TN rule 1.5 category 19	text of a pull request
+review	TN rule 1.5 category 19	text that a person or an agent writes about a pull request
+worktree	TN rule 1.5 category 19	second folder of files of one git repo
+checkout	TN rule 1.5 category 19	folder with the files of a git repo
+branch	TN rule 1.5 category 19	line of commits in git
+shell	TN rule 1.5 category 19	program that reads commands
+shell variable	TN rule 1.5 category 19	name with a value in a shell
+environment variable	TN rule 1.5 category 19	name with a value that a program gets from its shell
+terminal	TN rule 1.5 category 19	window for a shell
+session	TN rule 1.5 category 19	one conversation with Claude Code
+skill	TN rule 1.5 category 19	file of instructions that Claude Code can load
+prompt	TN rule 1.5 category 19	text of instructions for an AI model
+glob	TN rule 1.5 category 19	pattern for file paths
+code block	TN rule 1.5 category 19	Markdown block that shows code
+block quote	TN rule 1.5 category 19	Markdown block that shows quoted text
+MCP server	TN rule 1.5 category 19	program that gives tools to an AI agent
+exit code	TN rule 1.5 category 19	number that a program gives when it stops
+CLI	TN rule 1.5 category 19	command-line interface
+CI	TN rule 1.5 category 19	continuous integration
+list	TN rule 1.5 category 15	part of a document, or a file of items
+glossary	TN rule 1.5 category 15	file that gives the terms of a project
+run	TV rule 1.12 category 2 c	to make a program or a command operate
+commit	TV rule 1.12 category 2 c	to record a change in git
