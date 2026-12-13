@@ -150,6 +150,11 @@ class ConfigError(Exception):
     pass
 
 
+# A config can be for a newer version of the plugin than the one that reads it. The message about
+# a key or a rule that is not known tells the user what to do then.
+NEWER = "If a newer version of STErnly has this {}, update the plugin"
+
+
 def glob_re(pattern):
     """A regular expression for a path glob: `*` and `?` stay in one path segment, `**/` is zero or
     more directories, `**` is each character."""
@@ -185,7 +190,7 @@ class Group:
             raise ConfigError('an item of "files" must be a path, or an object with "paths"')
         extra = sorted(set(g) - {"paths", "exclude", "mode", "rules", "limit"})
         if extra:
-            raise ConfigError(f'an item of "files" has a key that is not known: {", ".join(extra)}')
+            raise ConfigError(f'an item of "files" has a key that is not known: {", ".join(extra)}. ' + NEWER.format("key"))
         self.paths = [glob_re(x) for x in as_list(g["paths"], "paths")]
         self.exclude = [glob_re(x) for x in as_list(g.get("exclude"), "exclude")]
         self.mode = g.get("mode", "block")
@@ -194,7 +199,7 @@ class Group:
         self.house = as_list(g.get("rules"), "rules")
         bad = [r for r in self.house if r not in HOUSE]
         if bad:
-            raise ConfigError(f'"rules" can have {", ".join(HOUSE)} (not correct: {", ".join(bad)})')
+            raise ConfigError(f'"rules" can have {", ".join(HOUSE)} (not correct: {", ".join(bad)}). ' + NEWER.format("rule"))
         self.limit = g.get("limit")
         if self.limit is not None and (type(self.limit) is not int or self.limit < 1):
             raise ConfigError('"limit" of an item of "files" must be a number of words, 1 or more')
