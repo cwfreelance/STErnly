@@ -326,6 +326,8 @@ OPEN = "\n## Open\n\n- Acme does not have a limit for a Ledger (issue #24).\n"
 git(HOUSE, "commit", "-q", "-am", "y")
 BAD_MODE = make_repo("badmode", {"files": [{"paths": "docs/*.md", "mode": "stop"}]})
 BAD_RULE = make_repo("badrule", {"files": [{"paths": "docs/*.md", "rules": ["no-fun"]}]})
+# a key of a group that this version does not know: the config can be for a newer version
+BAD_GROUP_KEY = make_repo("badgroupkey", {"files": [{"paths": "docs/*.md", "largest": 10}]})
 # a key of rule-levels that is not a type of finding or a rule number: each caller of the config tells it
 BAD_LEVEL_KEY = make_repo("badlevelkey", {"rule-levels": {"6.3": "check", "contractions": "off"}, "files": ["docs/adr/*.md"]})
 LEVEL_KEY = ['"rule-levels": "contractions" is not a type of finding or a rule number', 'The nearest known key is "contraction"',
@@ -403,7 +405,10 @@ FILE_CASES += [
     ("group: block mode names the commit", HOUSE, A12, CLEAN + "\nIt's good.\n", ["`git commit` stops"], []),
     ("group: exclude", HOUSE, "docs/archive/old.md", BAD + "\n", None, []),
     ("group: a mode that is not known", BAD_MODE, "docs/x.md", BAD + "\n", ["the config is not correct", '"mode" must be "block" or "report"'], []),
-    ("group: a house rule that is not known", BAD_RULE, "docs/x.md", BAD + "\n", ["the config is not correct", "not correct: no-fun"], []),
+    ("group: a house rule that is not known", BAD_RULE, "docs/x.md", BAD + "\n",
+     ["the config is not correct", "not correct: no-fun", "If a newer version of STErnly has this rule, update the plugin"], []),
+    ("group: a key that is not known", BAD_GROUP_KEY, "docs/x.md", BAD + "\n",
+     ["the config is not correct", "a key that is not known: largest", "If a newer version of STErnly has this key, update the plugin"], []),
     ("a key of rule-levels that is not known", BAD_LEVEL_KEY, A5, CLEAN, ["the config is not correct", "was not examined"] + LEVEL_KEY, []),
 ]
 FILE_CASES += [
