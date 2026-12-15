@@ -90,7 +90,7 @@ def config_for(top, md, opts):
         cfg["files"] = groups
     if opts.level and opts.level != "standard":
         cfg["level"] = opts.level
-    cfg["records"] = {"limits": {"pr-body": 300, "issue-body": 400, "comment": 120}}
+    cfg["records"] = {"limits": {"pr-body": 500, "issue-body": 400, "comment": 120}}
     return cfg
 
 

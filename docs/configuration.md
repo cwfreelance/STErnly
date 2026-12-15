@@ -10,7 +10,7 @@
 | `glossary` | no glossary | Markdown files. Each bold term of four words or fewer is a technical name. |
 | `glossary-exclude` | none | Bold texts of the glossary files that are not technical names, for example a word that is bold for emphasis. |
 | `records.kinds` | all types | The types of `gh` text that the hook checks: `pr-body`, `issue-body`, `comment`. |
-| `records.limits` | no limit | The largest number of words for each type. `sternly init` writes 300, 400, and 120. |
+| `records.limits` | no limit | The largest number of words for each type. `sternly init` writes 500, 400, and 120. |
 | `records.titles` | `false` | Check the titles of PRs and issues. |
 | `records.closing-comment-lines` | no limit | The largest number of lines in the comment of `gh issue close --comment`. |
 | `records.unlimited-title-prefixes` | none | An issue has no word limit when its title starts with one of these texts. |
