@@ -274,7 +274,7 @@ cfg = json.loads((FRESH / ".sternly.json").read_text()) if (FRESH / ".sternly.js
 check("init: a fresh repo gets the config", code == 0 and cfg == {
     "terms": ["docs/ste-terms.tsv"], "glossary": ["GLOSSARY.md"],
     "files": [{"paths": ["docs/**/*.md"], "mode": "report"}, {"paths": ["src/**/*.md"], "mode": "report"}],
-    "records": {"limits": {"pr-body": 300, "issue-body": 400, "comment": 120}}}, f"{code} {cfg}\n{out}")
+    "records": {"limits": {"pr-body": 500, "issue-body": 400, "comment": 120}}}, f"{code} {cfg}\n{out}")
 check("init: the config has two spaces of indent", (FRESH / ".sternly.json").read_text().startswith('{\n  "terms"'))
 terms = (FRESH / "docs/ste-terms.tsv").read_text() if (FRESH / "docs/ste-terms.tsv").is_file() else ""
 rows = [l for l in terms.splitlines() if "\t" in l and "category ?" in l]
@@ -441,7 +441,7 @@ cfg = json.loads((OPTS / ".sternly.json").read_text()) if (OPTS / ".sternly.json
 check("init: the options give the files, the mode, the level, and the glossary", code == 0 and cfg == {
     "terms": ["docs/ste-terms.tsv"], "glossary": ["CONTEXT.md"], "level": "lite",
     "files": [{"paths": ["docs/**/*.md", "*.md"], "mode": "block"}],
-    "records": {"limits": {"pr-body": 300, "issue-body": 400, "comment": 120}}}, f"{code} {cfg}\n{out}")
+    "records": {"limits": {"pr-body": 500, "issue-body": 400, "comment": 120}}}, f"{code} {cfg}\n{out}")
 terms = (OPTS / "docs/ste-terms.tsv").read_text() if (OPTS / "docs/ste-terms.tsv").is_file() else ""
 check("init: a term of the glossary of --glossary is not a candidate", "Ledger" not in terms and "Kubernetes" in terms, terms)
 code2, out2 = sternly(OPTS, "lint", "docs/guide.md", "--brief")
