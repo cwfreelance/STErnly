@@ -5,13 +5,6 @@
   "files": [
     {
       "paths": [
-        "README.md"
-      ],
-      "mode": "block",
-      "limit": 1200
-    },
-    {
-      "paths": [
         "docs/*.md"
       ],
       "mode": "block"

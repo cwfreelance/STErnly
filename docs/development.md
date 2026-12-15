@@ -8,7 +8,7 @@ python3 tests/run_tests.py && python3 tests/test_levels.py && python3 tests/test
 
 The tests use only git and Python. They use a very small test dictionary and a `gh` that reads from a file, and send nothing to GitHub. CI runs them on Python 3.9 and 3.13 for each pull request.
 
-This repo has its own `.sternly.json`. The hook checks `README.md` and the Markdown files in `docs/` when your computer has the plugin and the dictionary.
+This repo has its own `.sternly.json`. The hook checks the Markdown files in `docs/` when your computer has the plugin and the dictionary. It does not check `README.md`, because the first part of that file is not in STE.
 
 ```text
 bin/sternly               the command line
