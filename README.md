@@ -19,7 +19,7 @@
 
 ---
 
-https://github.com/user-attachments/assets/afccea42-1561-4d68-8143-5ddf6a9ff173
+https://github.com/user-attachments/assets/ff23bad2-27ca-472e-a81e-91d686a6ab54
 
 Claude writes long. It also leans on words that can be read two ways, like "soon", "should" and "clean up", and the agent that reads the text next has to guess which meaning was meant.
 
@@ -126,9 +126,11 @@ claude plugin update sternly@sternly
 
 The hook stops only the errors and the length that a change adds. See [The hook](docs/hook.md) for the text that it does not examine.
 
-## With the skills of Matt Pocock
+## If you use the skills of Matt Pocock
 
-[mattpocock/skills](https://github.com/mattpocock/skills) makes Claude write specs, tickets, and decision records that other agents read. [`examples/sternly.json`](examples/sternly.json) is a config for a repo that uses those skills:
+This section is optional. STErnly does not use these skills, and no other skill or plugin is necessary.
+
+[mattpocock/skills](https://github.com/mattpocock/skills) is a different project. It makes Claude write specs, tickets, and decision records that other agents read. If your repo uses those skills, [`examples/sternly.json`](examples/sternly.json) is a config that you can copy:
 
 - It gets the technical names from `GLOSSARY.md`.
 - It checks each decision record in `docs/adr/`, with a limit of 600 words and the [house rules](docs/configuration.md#which-files-the-hook-checks).
